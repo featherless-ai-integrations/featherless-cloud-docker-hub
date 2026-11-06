@@ -20,6 +20,9 @@ render() {
       -e "s|@@AXOLOTL_VERSION@@|${AXOLOTL_VERSION}|g" \
       -e "s|@@TMUX_VERSION@@|${FEATHERLESS_INIT_TMUX_VERSION}|g" \
       -e "s|@@TMUX_SHA256@@|${FEATHERLESS_INIT_TMUX_SHA256}|g" \
+      -e "s|@@CLI_VERSION@@|${FEATHERLESS_INIT_CLI_VERSION}|g" \
+      -e "s|@@CLI_SHA256_AMD64@@|${FEATHERLESS_INIT_CLI_SHA256_AMD64}|g" \
+      -e "s|@@CLI_SHA256_ARM64@@|${FEATHERLESS_INIT_CLI_SHA256_ARM64}|g" \
       "${source_templates[@]}" > "$temporary"
 
   if $check; then

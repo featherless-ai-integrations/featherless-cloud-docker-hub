@@ -14,6 +14,7 @@ images=("$@")
 [ ${#images[@]} -gt 0 ] || images=(ubuntu:24.04 debian:trixie-slim rockylinux/rockylinux:9 fedora:42 alpine:3.22 opensuse/leap:15.6 python:3.12-slim)
 
 docker build -q --platform "linux/$arch" -f "$root/docker-image/featherless-init/Dockerfile" -t "$bundle" "$root" >/dev/null || exit 1
+cli_version=$(docker run --rm --platform "linux/$arch" --entrypoint /cli/featherless-cloud "$bundle" --version)
 work=$(mktemp -d)
 trap 'rm -rf "$work"; docker rm -f fl-init-client >/dev/null 2>&1' EXIT
 ssh-keygen -q -t ed25519 -N '' -C lab -f "$work/id_ed25519"
@@ -148,6 +149,12 @@ for image in "${images[@]}"; do
   [ "$logs" = "instance-command pid=1" ] && check "instance command is PID 1, container output is only its own" ok \
     || check "container output" "$logs"
 
+  cli=$(docker exec "$host" sh -c 'command -v featherless-cloud; featherless-cloud --version')
+  [ "$cli" = "/usr/local/bin/featherless-cloud
+$cli_version" ] && check "the instance command finds featherless-cloud in /usr/local/bin" ok || check "CLI for the command" "$(echo "$cli" | tr '\n' ' ')"
+  got=$(on "$host" 'featherless-cloud --version')
+  [ "$got" = "$cli_version" ] && check "an SSH session runs featherless-cloud" ok || check "CLI over SSH" "${got:-none}"
+
   container_path=$(docker exec "$host" sh -c 'echo $PATH')
   got=$(on "$host" 'echo "$(id -un) $LAB_IMAGE_VAR $PATH"')
   case $got in
@@ -179,6 +186,9 @@ for image in "${images[@]}"; do
     *"$container_path") check "login shells keep the container PATH" ok ;;
     *) check "pane PATH" "$pane_path (container $container_path)" ;;
   esac
+
+  pane_cli=$(on "$host" 'tmux send-keys -t default "featherless-cloud --version > /tmp/pane-cli" Enter; sleep 1; cat /tmp/pane-cli')
+  [ "$pane_cli" = "$cli_version" ] && check "a tmux pane runs featherless-cloud" ok || check "CLI in a pane" "${pane_cli:-none}"
 
   rm -f "$work/keys/tmux"
   plain=$(tty_session "$host" $'echo "tmux=[$TMUX]"; exit\n' | grep -o 'tmux=\[[^]]*\]' | tail -1)
@@ -213,6 +223,20 @@ for image in "${images[@]}"; do
   docker rm -f "$host" >/dev/null
 done
 
+# The installed CLI belongs to the person: an upgrade replaces it, and an image
+# that brings its own keeps it.
+echo "== featherless-cloud ownership"
+got=$(docker run --rm --quiet --platform "linux/$arch" \
+  --mount "type=image,source=$bundle,target=/run/featherless/init" \
+  --entrypoint /run/featherless/init/featherless-init debian:trixie-slim \
+  -- sh -c 'printf "#!/bin/sh\necho upgraded\n" > /tmp/new && chmod +x /tmp/new && mv /tmp/new /usr/local/bin/featherless-cloud && featherless-cloud --version')
+[ "$got" = upgraded ] && check "the installed CLI can be replaced in place" ok || check "CLI upgrade" "${got:-none}"
+got=$(docker run --rm --quiet --platform "linux/$arch" \
+  --mount "type=image,source=$bundle,target=/run/featherless/init" \
+  --entrypoint /bin/sh debian:trixie-slim \
+  -c 'printf "#!/bin/sh\necho own\n" > /usr/bin/featherless-cloud && chmod +x /usr/bin/featherless-cloud && exec /run/featherless/init/featherless-init -- sh -c "featherless-cloud --version; ls /usr/local/bin"')
+[ "$got" = own ] && check "an image's own featherless-cloud is left alone" ok || check "own CLI" "$(echo "$got" | tr '\n' ' ')"
+
 # An image without a package manager runs its command and gives up on SSH at once.
 echo "== busybox:1.37, no package manager"
 docker rm -f fl-init-busybox >/dev/null 2>&1
@@ -245,6 +269,10 @@ got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
   --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'echo "$$"')
 [ "$got" = 1 ] && check "the command runs as PID 1 and the output is only its own" ok || check "non-root" "$(echo "$got" | tr '\n' ' ')"
+got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 \
+  --mount "type=image,source=$bundle,target=/run/featherless/init" \
+  --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'command -v featherless-cloud || echo none')
+[ "$got" = none ] && check "nothing is installed as a non-root user" ok || check "non-root CLI" "$got"
 got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
   --entrypoint /run/featherless/init/featherless-init debian:trixie-slim \

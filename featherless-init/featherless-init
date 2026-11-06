@@ -26,6 +26,15 @@ if [ -d /etc/profile.d ]; then
   ln -sf "$here/profile.d/featherless.sh" /etc/profile.d/00-featherless.sh 2>/dev/null
 fi
 
+# The Featherless CLI, installed where the person can upgrade it. An image
+# that brings its own keeps it.
+if ! command -v featherless-cloud >/dev/null 2>&1; then
+  { mkdir -p /usr/local/bin \
+    && cp "$here/cli/featherless-cloud" /usr/local/bin/featherless-cloud.new \
+    && mv -f /usr/local/bin/featherless-cloud.new /usr/local/bin/featherless-cloud; } 2>>"$state/init.log" \
+    || echo "featherless-init: could not install featherless-cloud" >>"$state/init.log"
+fi
+
 if [ $# -eq 0 ]; then
   exec "$here/tini" -- "$here/services" </dev/null >>"$state/init.log" 2>&1
 fi

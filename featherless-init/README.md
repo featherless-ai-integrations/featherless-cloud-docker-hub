@@ -20,13 +20,15 @@ of their own; they ship sshd and the usual tools, and leave SSH, tmux and the ba
 | `/run/featherless/init/sh` | Static busybox, featherless-init's interpreter, so it starts in images without a shell |
 | `/run/featherless/init/bin/tmux` | Static tmux (`FEATHERLESS_INIT_TMUX_VERSION`), the only file in `bin/` |
 | `/run/featherless/init/terminfo` | Terminal definitions (`xterm-256color`, `tmux-256color`, `screen-256color` and a few basics) for images that ship none |
+| `/run/featherless/init/cli/featherless-cloud` | The Featherless CLI (`FEATHERLESS_INIT_CLI_VERSION`), the static binary npm publishes for Linux; only the source of the copy below |
+| `/usr/local/bin/featherless-cloud` | Copied in at start unless the image already has a `featherless-cloud` on `PATH`; the person's to keep and `featherless-cloud upgrade` |
 | `/run/featherless/init/banner` | The login banner, `scripts/featherless-login-banner` |
 | `/run/featherless/state` | Written at runtime: `init.log`, the generated `sshd_config`, the host key, the sshd PID file |
 | `/etc/profile.d/00-featherless.sh` | Linked to `profile.d/featherless.sh` at start (image volumes mount only directories), named to run before the image's own profile scripts |
 | `FEATHERLESS_AUTHORIZED_KEYS_PATH` | The platform-managed keys file sshd reads on every login |
 
 An image without `/bin/sh`, or one that runs as a non-root user, runs only its command, exactly as
-without featherless-init: there is nothing for SSH to log in to, or no way to set it up. With no
+without featherless-init, and gets no CLI: there is nothing for SSH to log in to, or no way to set it up. With no
 command, `tini` becomes PID 1 and keeps the container up.
 
 ## What runs
@@ -100,6 +102,8 @@ and checks:
 - SSH login and environment;
 - the `default` tmux session runs the bundled tmux, and a plain shell with the setting off;
 - the bundled tmux without a package manager and as a non-root user;
+- `featherless-cloud` for the instance command, in SSH sessions and tmux panes; an upgrade replaces it,
+  an image's own copy is kept, and nothing is installed as a non-root user;
 - `PATH` in login shells;
 - scp;
 - sshd restarts;
