@@ -21,7 +21,8 @@ of their own; they ship sshd and the usual tools, and leave SSH, tmux and the ba
 | `/run/featherless/init/bin/tmux` | Static tmux (`FEATHERLESS_INIT_TMUX_VERSION`), the only file in `bin/` |
 | `/run/featherless/init/terminfo` | Terminal definitions (`xterm-256color`, `tmux-256color`, `screen-256color` and a few basics) for images that ship none |
 | `/run/featherless/init/cli/featherless-cloud` | The Featherless CLI (`FEATHERLESS_INIT_CLI_VERSION`), the static binary npm publishes for Linux; only the source of the copy below |
-| `/usr/local/bin/featherless-cloud` | Copied in at start unless the image already has a `featherless-cloud` on `PATH`; the person's to keep and `featherless-cloud upgrade` |
+| `/usr/local/bin/featherless-cloud` | Copied in at start while `FEATHERLESS_CLOUD_API_KEY_FILE` is set, which the platform does only for an instance that turns the CLI on, unless the image already has a `featherless-cloud` on `PATH`; the person's to keep and `featherless-cloud upgrade` |
+| `FEATHERLESS_CLOUD_API_KEY_FILE`, `FEATHERLESS_CLOUD_API_URL` | The key the CLI signs in with and the API it talks to |
 | `/run/featherless/init/banner` | The login banner, `scripts/featherless-login-banner` |
 | `/run/featherless/state` | Written at runtime: `init.log`, the generated `sshd_config`, the host key, the sshd PID file |
 | `/etc/profile.d/00-featherless.sh` | Linked to `profile.d/featherless.sh` at start (image volumes mount only directories), named to run before the image's own profile scripts |
@@ -103,7 +104,7 @@ and checks:
 - the `default` tmux session runs the bundled tmux, and a plain shell with the setting off;
 - the bundled tmux without a package manager and as a non-root user;
 - `featherless-cloud` for the instance command, in SSH sessions and tmux panes; an upgrade replaces it,
-  an image's own copy is kept, and nothing is installed as a non-root user;
+  an image's own copy is kept, and nothing is installed with the setting off or as a non-root user;
 - `PATH` in login shells;
 - scp;
 - sshd restarts;

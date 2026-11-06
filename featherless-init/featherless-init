@@ -26,9 +26,10 @@ if [ -d /etc/profile.d ]; then
   ln -sf "$here/profile.d/featherless.sh" /etc/profile.d/00-featherless.sh 2>/dev/null
 fi
 
-# The Featherless CLI, installed where the person can upgrade it. An image
-# that brings its own keeps it.
-if ! command -v featherless-cloud >/dev/null 2>&1; then
+# The Featherless CLI, for an instance that turns it on: the platform then
+# passes the key it signs in with. Installed where the person can upgrade it;
+# an image that brings its own keeps it.
+if [ -n "${FEATHERLESS_CLOUD_API_KEY_FILE:-}" ] && ! command -v featherless-cloud >/dev/null 2>&1; then
   { mkdir -p /usr/local/bin \
     && cp "$here/cli/featherless-cloud" /usr/local/bin/featherless-cloud.new \
     && mv -f /usr/local/bin/featherless-cloud.new /usr/local/bin/featherless-cloud; } 2>>"$state/init.log" \

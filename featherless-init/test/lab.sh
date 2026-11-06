@@ -129,7 +129,7 @@ for image in "${images[@]}"; do
     --mount "type=image,source=$bundle,target=/run/featherless/init" \
     -v "$work/keys:/run/featherless/ssh:ro" -v "$work/banner.sh:/etc/profile.d/10-lab-banner.sh:ro" \
     -e FEATHERLESS_AUTHORIZED_KEYS_PATH=/run/featherless/ssh/authorized_keys -e FEATHERLESS_SSH_TMUX_PATH=/run/featherless/ssh/tmux \
-    -e LAB_IMAGE_VAR=from-container \
+    -e FEATHERLESS_CLOUD_API_KEY_FILE=/run/featherless/cli/api-key -e LAB_IMAGE_VAR=from-container \
     --entrypoint /run/featherless/init/featherless-init "$image" \
     -- sh -c 'trap "echo got-term; exit 7" TERM; echo "instance-command pid=$$"; while :; do sleep 1; done' >/dev/null
 
@@ -223,15 +223,20 @@ $cli_version" ] && check "the instance command finds featherless-cloud in /usr/l
   docker rm -f "$host" >/dev/null
 done
 
-# The installed CLI belongs to the person: an upgrade replaces it, and an image
-# that brings its own keeps it.
+# Only an instance that turns the CLI on gets it. The installed CLI belongs to
+# the person: an upgrade replaces it, and an image that brings its own keeps it.
 echo "== featherless-cloud ownership"
+cli_on="-e FEATHERLESS_CLOUD_API_KEY_FILE=/run/featherless/cli/api-key"
 got=$(docker run --rm --quiet --platform "linux/$arch" \
+  --mount "type=image,source=$bundle,target=/run/featherless/init" \
+  --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'command -v featherless-cloud || echo none')
+[ "$got" = none ] && check "nothing is installed with the setting off" ok || check "CLI with the setting off" "$got"
+got=$(docker run --rm --quiet --platform "linux/$arch" $cli_on \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
   --entrypoint /run/featherless/init/featherless-init debian:trixie-slim \
   -- sh -c 'printf "#!/bin/sh\necho upgraded\n" > /tmp/new && chmod +x /tmp/new && mv /tmp/new /usr/local/bin/featherless-cloud && featherless-cloud --version')
 [ "$got" = upgraded ] && check "the installed CLI can be replaced in place" ok || check "CLI upgrade" "${got:-none}"
-got=$(docker run --rm --quiet --platform "linux/$arch" \
+got=$(docker run --rm --quiet --platform "linux/$arch" $cli_on \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
   --entrypoint /bin/sh debian:trixie-slim \
   -c 'printf "#!/bin/sh\necho own\n" > /usr/bin/featherless-cloud && chmod +x /usr/bin/featherless-cloud && exec /run/featherless/init/featherless-init -- sh -c "featherless-cloud --version; ls /usr/local/bin"')
@@ -269,7 +274,7 @@ got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
   --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'echo "$$"')
 [ "$got" = 1 ] && check "the command runs as PID 1 and the output is only its own" ok || check "non-root" "$(echo "$got" | tr '\n' ' ')"
-got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 \
+got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 -e FEATHERLESS_CLOUD_API_KEY_FILE=/run/featherless/cli/api-key \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
   --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'command -v featherless-cloud || echo none')
 [ "$got" = none ] && check "nothing is installed as a non-root user" ok || check "non-root CLI" "$got"
