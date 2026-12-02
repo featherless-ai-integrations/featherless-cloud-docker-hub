@@ -30,8 +30,7 @@ copies files from `scripts/` and `docker-image/`. Suggested Docker
 Hub repositories are `rocm-pytorch`, `rocm-sgl`, `rocm-vllm` and `rocm-axolotl`.
 
 ROCm Dockerfiles are generated from `templates/rocm.Dockerfile`; Axolotl also
-appends `templates/axolotl.Dockerfile`. The root Dockerfile remains
-a compatibility entrypoint for the PyTorch image. After changing the common image
+appends `templates/axolotl.Dockerfile`. After changing the common image
 layer or an upstream default, regenerate and verify them with:
 
 ```bash
@@ -49,16 +48,9 @@ physical MI325X hardware. Generated Dockerfiles consume digest-pinned references
 
 ## Build
 
-Build all variants:
+Build one image, optionally overriding its upstream image:
 
 ```bash
-VERSION=local REGISTRY=featherless docker buildx bake --load
-```
-
-Build one variant or override an upstream image:
-
-```bash
-docker buildx bake pytorch --load
 docker build --file docker-image/rocm-pytorch/Dockerfile \
   --build-arg BASE_IMAGE=rocm/pytorch@sha256:... \
   --tag localhost/rocm-pytorch:override .
@@ -262,27 +254,8 @@ command: it installs sshd when the image lacks it, serves SSH on port 22 with a
 bundled tmux, and puts interactive logins in the tmux session `default` when the
 instance's setting asks for it. It is
 built `FROM scratch` around static `tini`. The template images carry no launcher of
-their own: they rely on this init for SSH, tmux and the banner, on Featherless Cloud
-and in `compose.yaml` alike. See
+their own: they rely on this init for SSH, tmux and the banner. See
 [featherless-init/README.md](featherless-init/README.md).
-
-## Run on an MI325X host
-
-ROCm containers need `/dev/kfd`, `/dev/dri`, the video group, and generous shared
-memory. The included Compose configuration supplies these and runs the image the
-way an instance does: behind the instance init, mounted from
-`featherlesscloud/featherless-init` (Docker Engine 28 or later, for image mounts),
-which serves SSH with the public keys in `AUTHORIZED_KEYS`:
-
-```bash
-export IMAGE=featherlesscloud/rocm-pytorch:rocm7.14-ubuntu24.04-py3.12-pytorch2.12.0
-export AUTHORIZED_KEYS=~/.ssh/id_ed25519.pub
-docker compose up -d
-ssh -p 2222 root@localhost
-```
-
-Replacing the ENTRYPOINT drops the image's CMD, so `compose.yaml` names the command,
-`sleep infinity`; change it there to run a model server instead.
 
 ## What the images contain
 
@@ -314,29 +287,9 @@ docker run --rm -it --device=/dev/kfd --device=/dev/dri \
 
 ## Validate
 
-Fast checks do not pull the multi-gigabyte ROCm bases:
+`featherless-init/test/lab.sh template` builds the PyTorch image's Dockerfile on
+Ubuntu and runs it behind the instance init, as an instance runs it: SSH, tmux, the
+banner, the image's tools and SIGTERM. Final ROCm images still need an AMD64 build
+and an MI325X runtime test before release; for Axolotl, run `verify-axolotl` in the
+built image.
 
-```bash
-docker buildx bake --print
-```
-
-`featherless-init/test/lab.sh template` builds the root Dockerfile on Ubuntu and runs
-it behind the instance init, as an instance runs it: SSH, tmux, the banner, the
-image's tools and SIGTERM.
-
-On an ARM64 development machine, test the complete add-on layer natively with
-Podman. This substitutes an Ubuntu 24.04 base while executing the same Dockerfile
-and entrypoint setup:
-
-```bash
-./scripts/smoke-build
-
-# Test a Docker Hub-specific Dockerfile:
-SMOKE_DOCKERFILE=docker-image/rocm-pytorch/Dockerfile ./scripts/smoke-build
-```
-
-Set `CONTAINER_ENGINE=docker` to use Docker instead. The smoke build validates
-the portable add-on layer; final ROCm images still need an AMD64 build and an
-MI325X runtime test before release.
-This Ubuntu-base substitution does not cover Axolotl's training extension:
-build that target with its pinned AMD64 ROCm base and run `verify-axolotl` instead.

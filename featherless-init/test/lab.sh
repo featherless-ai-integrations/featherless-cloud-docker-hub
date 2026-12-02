@@ -43,7 +43,7 @@ check() { if [ "$2" = ok ]; then printf '  ok    %s\n' "$1"; else printf '  FAIL
 template_lab() {
   local host=fl-init-template image=featherless-template:lab-$arch
   echo "== template image on ubuntu:24.04 ($arch)"
-  docker build -q --platform "linux/$arch" --build-arg BASE_IMAGE=ubuntu:24.04 -f "$root/Dockerfile" -t "$image" "$root" >/dev/null \
+  docker build -q --platform "linux/$arch" --build-arg BASE_IMAGE=ubuntu:24.04 -f "$root/docker-image/rocm-pytorch/Dockerfile" -t "$image" "$root" >/dev/null \
     || { check "template image builds" "docker build failed"; return; }
   docker rm -f "$host" >/dev/null 2>&1
   docker run -d --name "$host" --network fl-init-lab --platform "linux/$arch" \
