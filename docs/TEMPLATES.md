@@ -35,7 +35,7 @@ and the icon.
 | `description` | string | No | Shared by every entry of this file. |
 | `startupCommand` | string | No | Default `""`, which runs the image's own command: `sleep infinity` for PyTorch and Axolotl, a model server for vLLM and SGLang. The import reads that command from the image so the console can show it. |
 | `environment` | list of `{name, value}` | No | Default `[]`. |
-| `bootstrapVersion` | string | No | Default `"1"`: the image serves SSH itself. `"2"`: Featherless Cloud mounts [featherless-init](../featherless-init/README.md) in front of the image's entrypoint and serves SSH, tmux and the login banner; every template here uses it, since their images start no sshd of their own. |
+| `bootstrapVersion` | string | No | Default `"2"`. Only sets `FEATHERLESS_BOOTSTRAP_VERSION`: every template runs behind [featherless-init](../featherless-init/README.md), which serves SSH, tmux and the login banner. |
 | `versions` | list | Yes | At least one entry, one per published image tag. |
 
 ## Version entry fields
@@ -70,7 +70,6 @@ description: AMD ROCm PyTorch on MI325X
 image: featherlesscloud/rocm-pytorch
 startupCommand: ""
 environment: []
-bootstrapVersion: "2"
 versions:
   - version: "2.12.0"
     tag: rocm7.14-ubuntu24.04-py3.12-pytorch2.12.0

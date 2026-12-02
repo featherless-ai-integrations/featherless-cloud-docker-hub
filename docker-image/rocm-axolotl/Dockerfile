@@ -1,11 +1,9 @@
 # syntax=docker/dockerfile:1.7
-# Generated from templates/rocm.Dockerfile; run scripts/render-dockerfiles.
-ARG BASE_IMAGE=rocm/pytorch:rocm7.14_ubuntu24.04_py3.12_pytorch_release_2.12.0@sha256:c38eeda81d85f00fbe35d3d50ce42ce59c524e87d810624f4eb5c52fddb3b9ad
+# CI passes BASE_IMAGE, the pinned AXOLOTL_BASE from versions.env.
+ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
-
 LABEL org.opencontainers.image.source="https://github.com/featherless-ai/featherless-cloud-docker-hub" \
-      org.opencontainers.image.description="Featherless Cloud Axolotl ROCm training image for AMD Instinct MI325X" \
       com.featherless.gpu.arch="gfx942" \
       com.featherless.gpu.model="AMD Instinct MI325X"
 
@@ -14,36 +12,20 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH=/opt/venv/bin:/usr/local/bin:${PATH}
 
 USER root
-# Featherless Cloud mounts its instance init, which installs and serves SSH and
-# brings tmux and the login banner. The image adds the tools people expect at
-# the prompt.
-RUN case "${BASE_IMAGE}" in *mi300x*) echo "Refusing an MI300X-specific base for an MI325X image: ${BASE_IMAGE}" >&2; exit 1;; esac \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
-         bash-completion btop ca-certificates curl dnsutils git htop iproute2 \
-         iputils-ping jq less lsof nano net-tools numactl nvtop \
-         pciutils procps python3 python3-pip python3-venv rsync strace tini \
-    && if ! command -v uv >/dev/null 2>&1; then \
-         curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh; \
-       fi \
-    && rm -rf /var/lib/apt/lists/* \
-    && printf '%s\n' 'export VIRTUAL_ENV=/opt/venv' 'export PATH=/opt/venv/bin:$PATH' \
-         > /etc/profile.d/00-featherless-rocm.sh \
-    && chmod 0644 /etc/profile.d/00-featherless-rocm.sh \
-    && mkdir -p /workspace
+COPY scripts/install-tools /tmp/install-tools
+RUN /tmp/install-tools && rm /tmp/install-tools
 
 WORKDIR /workspace
 # An instance's start command replaces CMD. tini passes the stop signal on,
 # which a bare PID 1 would ignore.
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["sleep", "infinity"]
 
-# Axolotl-specific extension appended to the shared ROCm template by the renderer.
+ARG AXOLOTL_VERSION=0.18.0
 ARG AXOLOTL_COMMIT=2f5cb9da62a0fe763a1ddeb7798fc9acb2f4a417
 # FlashAttention is a pinned wheel; only the smaller DeepSpeed build uses MAX_JOBS.
 ARG MAX_JOBS=8
 LABEL org.opencontainers.image.source="https://github.com/featherless-ai-integrations/featherless-cloud-docker-hub" \
-      com.featherless.axolotl.version="0.18.0" \
+      com.featherless.axolotl.version="${AXOLOTL_VERSION}" \
       com.featherless.axolotl.revision="${AXOLOTL_COMMIT}" \
       com.featherless.gpu.compatibility="mi325x-only"
 
@@ -78,3 +60,4 @@ RUN printf '%s\n' \
 COPY docker-image/rocm-axolotl/recipes/ /opt/axolotl-recipes/
 COPY scripts/axolotl-workspace scripts/axolotl-doctor scripts/verify-axolotl /usr/local/bin/
 RUN chmod 0755 /usr/local/bin/axolotl-workspace /usr/local/bin/axolotl-doctor /usr/local/bin/verify-axolotl
+CMD ["sleep", "infinity"]

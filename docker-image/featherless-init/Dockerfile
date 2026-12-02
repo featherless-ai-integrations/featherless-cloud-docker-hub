@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Generated from templates/featherless-init.Dockerfile; run scripts/render-dockerfiles.
-ARG BASE_IMAGE=alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
+# Mounted read-only into every instance; see featherless-init/README.md. CI passes BASE_IMAGE, the pinned FEATHERLESS_INIT_BASE from versions.env.
+ARG BASE_IMAGE
 FROM ${BASE_IMAGE} AS tini
 RUN apk add --no-cache tini-static busybox-static file \
     && file /sbin/tini-static /bin/busybox.static | grep -c 'statically linked' | grep -qx 2
@@ -20,6 +20,7 @@ RUN tar -xzf /src/tmux-${TMUX_VERSION}.tar.gz -C /src \
     && strip tmux \
     && file tmux | grep -q 'statically linked' \
     && mkdir -p /out/terminfo \
+    && cp tmux /out/tmux \
     && for entry in x/xterm x/xterm-256color t/tmux t/tmux-256color s/screen s/screen-256color l/linux v/vt100 d/dumb; do \
          mkdir -p "/out/terminfo/${entry%/*}" && cp "/etc/terminfo/$entry" "/out/terminfo/$entry"; \
        done
@@ -65,7 +66,7 @@ COPY --from=tini /sbin/tini-static /tini
 COPY --from=tini /bin/busybox.static /sh
 # bin/ holds only tmux: it goes first on PATH in tmux panes and SSH sessions,
 # so every tmux client matches the server's version.
-COPY --from=tmux /src/tmux-3.8/tmux /bin/tmux
+COPY --from=tmux /out/tmux /bin/tmux
 # Terminal definitions for images that ship none, read through TERMINFO_DIRS.
 COPY --from=tmux /out/terminfo /terminfo
 # Only the source the featherless-cli tool installs from; never on PATH.

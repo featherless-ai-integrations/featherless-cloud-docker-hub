@@ -15,28 +15,18 @@ monitor` remains available for ROCm-native telemetry.
 | `vllm` | `vllm/vllm-openai-rocm` | `rocm-vllm` |
 | `axolotl` | `rocm/pytorch` + pinned Axolotl | `rocm-axolotl` |
 
-Each output has a dedicated Docker Hub Autobuild Dockerfile:
+Each image has its own Dockerfile beside its template:
 
 ```text
 docker-image/rocm-pytorch/Dockerfile
 docker-image/rocm-sgl/Dockerfile
 docker-image/rocm-vllm/Dockerfile
 docker-image/rocm-axolotl/Dockerfile
+docker-image/featherless-init/Dockerfile
 ```
 
-Configure each Docker Hub build rule with **Build context `/`** and its matching
-**Dockerfile location** above. The root context is required because the Axolotl image
-copies files from `scripts/` and `docker-image/`. Suggested Docker
-Hub repositories are `rocm-pytorch`, `rocm-sgl`, `rocm-vllm` and `rocm-axolotl`.
-
-ROCm Dockerfiles are generated from `templates/rocm.Dockerfile`; Axolotl also
-appends `templates/axolotl.Dockerfile`. After changing the common image
-layer or an upstream default, regenerate and verify them with:
-
-```bash
-./scripts/render-dockerfiles
-./scripts/render-dockerfiles --check
-```
+The ROCm images run `scripts/install-tools`, which adds the tools people expect at
+the prompt and `tini`, then set their own command.
 
 The exact upstream images and immutable AMD64 digests are centralized in
 `versions.env`. MI300X and
@@ -44,16 +34,16 @@ MI325X happen to share the `gfx942` ISA, but this repository deliberately treats
 them as separate deployment targets. An explicitly `mi300x`-only upstream tag is
 rejected. AMD uses `mi30x` for some release artifacts spanning the gfx942 family;
 those and generic `gfx94X`/CDNA artifacts may be used only after validation on
-physical MI325X hardware. Generated Dockerfiles consume digest-pinned references.
+physical MI325X hardware. CI passes each target its digest-pinned base.
 
 ## Build
 
-Build one image, optionally overriding its upstream image:
+Build one image from its Dockerfile and base, from the repository root:
 
 ```bash
-docker build --file docker-image/rocm-pytorch/Dockerfile \
-  --build-arg BASE_IMAGE=rocm/pytorch@sha256:... \
-  --tag localhost/rocm-pytorch:override .
+source versions.env
+docker build --file docker-image/rocm-pytorch/Dockerfile --build-arg "BASE_IMAGE=$PYTORCH_BASE" \
+  --tag localhost/rocm-pytorch:dev .
 ```
 
 Images are `linux/amd64`. GitHub Actions builds every pull request; one from this
@@ -176,7 +166,8 @@ root requirements even when excluded transitively. Rebuild and rerun MI325X
 acceptance after changing a lock, source commit, patch, or base.
 
 ```bash
-docker build --file docker-image/rocm-axolotl/Dockerfile \
+source versions.env
+docker build --file docker-image/rocm-axolotl/Dockerfile --build-arg "BASE_IMAGE=$AXOLOTL_BASE" \
   --build-arg MAX_JOBS=8 --tag featherlesscloud/rocm-axolotl:local .
 ```
 
@@ -274,8 +265,8 @@ Each image runs one command under `tini`:
 | Image | Command |
 | --- | --- |
 | `rocm-pytorch` | `sleep infinity`, which keeps the container up |
-| `rocm-vllm` | `vllm serve`, serving `DEFAULT_MODEL` from `versions.env` on port 8000 with `VLLM_DEMO_GPU_MEMORY_UTILIZATION` of GPU 0 and a `VLLM_DEMO_MAX_MODEL_LEN` context |
-| `rocm-sgl` | `sglang.launch_server`, serving the same model on port 8000 |
+| `rocm-vllm` | `vllm serve Qwen/Qwen3-4B` on port 8000, with 5% of GPU 0 and an 8K context |
+| `rocm-sgl` | `sglang.launch_server`, serving Qwen3-4B on port 8000 |
 | `rocm-axolotl` | `sleep infinity` |
 
 On Featherless Cloud the mounted instance init serves SSH beside that command,
