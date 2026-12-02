@@ -53,10 +53,13 @@ render docker-image/rocm-sgl/Dockerfile \
   "$SGL_BASE" \
   'Featherless AI ROCm SGLang image for AMD Instinct MI325X' \
   "[\"python3\", \"-m\", \"sglang.launch_server\", \"--model-path\", \"$DEFAULT_MODEL\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]"
+# The vLLM demo takes a small share of GPU 0, so the customer's own server still fits beside it.
 render docker-image/rocm-vllm/Dockerfile \
   "$VLLM_BASE" \
   'Featherless AI ROCm vLLM image for AMD Instinct MI325X' \
-  "[\"vllm\", \"serve\", \"$DEFAULT_MODEL\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]"
+  "[\"vllm\", \"serve\", \"$DEFAULT_MODEL\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\", \"--gpu-memory-utilization\", \"$VLLM_DEMO_GPU_MEMORY_UTILIZATION\", \"--max-model-len\", \"$VLLM_DEMO_MAX_MODEL_LEN\"]" \
+  "$template" \
+  "$repo_root/templates/vllm.Dockerfile"
 render docker-image/rocm-axolotl/Dockerfile \
   "$AXOLOTL_BASE" \
   'Featherless Cloud Axolotl ROCm training image for AMD Instinct MI325X' \

@@ -143,6 +143,24 @@ jobs:
           docker run --rm --entrypoint /usr/local/bin/axolotl-workspace \
             "$BUILT_IMAGE" --help
 
+      - name: Check the vLLM image without a GPU
+        if: matrix.target == 'vllm'
+        env:
+          BUILT_IMAGE: ${{ env.OUTPUT_NAMESPACE }}/${{ matrix.repository }}:${{ matrix.version }}
+        run: |
+          docker inspect --format '{{json .Config.Cmd}}' "$BUILT_IMAGE" | tee /dev/stderr \
+            | grep -q -- '--gpu-memory-utilization'
+          docker run --rm "$BUILT_IMAGE" python3 -c '
+          import importlib.util, os, pathlib
+          assert os.environ["VLLM_ROCM_USE_AITER"] == "1"
+          jit = pathlib.Path(importlib.util.find_spec("aiter").submodule_search_locations[0]) / "jit"
+          wanted = [line.split("#")[0].strip() for line in open("/opt/featherless/vllm/aiter-modules.txt")]
+          missing = [name for name in wanted if name and not (jit / f"{name}.so").exists()]
+          assert not missing, f"AITER modules not prebuilt: {missing}"
+          import vllm
+          print("vllm", vllm.__version__, "with", len([n for n in wanted if n]), "prebuilt AITER modules")
+          '
+
       - name: Publish ${{ matrix.repository }}
         if: env.SHOULD_PUSH == 'true'
         env:

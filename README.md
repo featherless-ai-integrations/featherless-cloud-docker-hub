@@ -273,13 +273,32 @@ Each image runs one command under `tini`:
 | Image | Command |
 | --- | --- |
 | `rocm-pytorch` | `sleep infinity`, which keeps the container up |
-| `rocm-vllm` | `vllm serve`, serving `DEFAULT_MODEL` from `versions.env` on port 8000 |
+| `rocm-vllm` | `vllm serve`, serving `DEFAULT_MODEL` from `versions.env` on port 8000 with `VLLM_DEMO_GPU_MEMORY_UTILIZATION` of GPU 0 and a `VLLM_DEMO_MAX_MODEL_LEN` context |
 | `rocm-sgl` | `sglang.launch_server`, serving the same model on port 8000 |
 | `rocm-axolotl` | `sleep infinity` |
 
 On Featherless Cloud the mounted instance init serves SSH beside that command,
-and an instance's start command replaces it. Any other command also runs in
-place of the image's own:
+and an instance's start command replaces it.
+
+The vLLM demo stays small so a customer's own server fits on GPU 0 beside it, at
+vLLM's default `--gpu-memory-utilization` of 0.92. vLLM opens its port with
+`SO_REUSEPORT`, so a second server on port 8000 would silently take half the
+demo's requests instead of failing; the login shell says so while the demo runs.
+
+The vLLM image also has:
+
+- `VLLM_ROCM_USE_AITER=1`. GLM-5.x's sparse attention runs on ROCm only through
+  AITER, and vLLM 0.23 leaves it off. AITER also runs MoE layers, so vLLM's
+  untuned Triton fused-MoE configs for MI325X no longer apply; on one MI325X,
+  Qwen3-30B-A3B serves 18% more tokens per second with it.
+- Prebuilt AITER kernels for gfx942. AITER otherwise compiles each kernel on
+  first use, on the customer's billed GPUs: 16 minutes on 4 GPUs for GLM-5.3.
+  `scripts/prebuild-aiter` builds the modules listed in
+  `docker-image/rocm-vllm/aiter-modules.txt`. To find a model's modules, start it
+  on MI325X with `VLLM_ROCM_USE_AITER=1` and collect its
+  `[aiter] start build [module_…]` lines.
+
+Any other command also runs in place of the image's own:
 
 ```bash
 docker run --rm -it --device=/dev/kfd --device=/dev/dri \

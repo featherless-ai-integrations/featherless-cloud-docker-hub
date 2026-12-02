@@ -1,0 +1,27 @@
+# AITER JIT modules built into the vLLM image by scripts/prebuild-aiter, as aiter names
+# them in "[aiter] start build [module_…]". Collected on MI325X with VLLM_ROCM_USE_AITER=1;
+# add a module here when a model's first start logs one.
+
+# GLM-5.3, TP 4: 16 modules, 16 minutes of runtime builds on 4 GPUs without this list.
+module_activation
+module_aiter_core
+module_custom_all_reduce
+module_gemm_a8w8_blockscale
+module_gemm_common
+module_mla_asm
+module_mla_metadata
+module_mla_reduce
+module_moe_asm
+module_moe_ck2stages_f8_f8_preshuffle_on_b16_silu_per_1x128_mulWeightStage2
+module_moe_ck2stages_f8_f8_preshuffle_on_b16_silu_per_1x128_mulWeightStage2_splitk
+module_moe_fmoe_asm
+module_moe_sorting
+module_quant
+module_rmsnorm
+module_rmsnorm_quant
+
+# Qwen3-4B (the demo) and Qwen3-8B, TP 1 and 4: nothing beyond GLM-5.3's.
+# Qwen3-30B-A3B, TP 1: 67 s.
+module_moe_ck2stages_b16_b16_preshuffle_on_b16_silu_no_mulWeightStage2
+# GLM-4.5-Air-FP8, TP 1: 86 s.
+module_moe_ck2stages_f8_f8_preshuffle_off_b16_silu_per_token_mulWeightStage2
