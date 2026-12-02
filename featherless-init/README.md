@@ -9,7 +9,7 @@ container's output. SSH, tmux and the login banner then behave the same in every
 A template whose file sets `bootstrapVersion: "2"` runs behind this init like any other image:
 its own command under `tini` (`sleep infinity` for PyTorch and Axolotl, a model server for vLLM
 and SGLang), or the instance's start command in its place. The template images carry no launcher
-of their own; they ship sshd and the usual tools, and leave SSH, tmux and the banner to this init.
+of their own; they ship the usual tools, and leave SSH, tmux and the banner to this init.
 
 ## Contract
 

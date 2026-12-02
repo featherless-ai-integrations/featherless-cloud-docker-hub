@@ -1,12 +1,12 @@
 # Featherless Cloud images
 
 Opinionated development images for the Featherless GPU cloud, targeting AMD
-Instinct MI325X. The ROCm images layer sshd, [uv](https://docs.astral.sh/uv/)
-and a standard monitoring/troubleshooting toolkit over an AMD-maintained ROCm
-image. Featherless Cloud's mounted [instance init](#instance-init-image) serves
-SSH, tmux and the login banner in front of each image's own command. `nvtop`
-provides the AMD equivalent of NVIDIA's interactive GPU process monitor;
-`amd-smi monitor` remains available for ROCm-native telemetry.
+Instinct MI325X. The ROCm images layer [uv](https://docs.astral.sh/uv/) and a
+standard monitoring/troubleshooting toolkit over an AMD-maintained ROCm image.
+Featherless Cloud's mounted [instance init](#instance-init-image) serves SSH,
+tmux and the login banner in front of each image's own command. `nvtop` provides
+the AMD equivalent of NVIDIA's interactive GPU process monitor; `amd-smi
+monitor` remains available for ROCm-native telemetry.
 
 | Target | Base | Output image |
 | --- | --- | --- |

@@ -14,29 +14,25 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PATH=/opt/venv/bin:/usr/local/bin:${PATH}
 
 USER root
-# Featherless Cloud mounts its instance init, which serves SSH, tmux and the
-# login banner. The image adds sshd, so SSH is up without a package install at
-# boot, and the tools people expect at the prompt. The init's sshd makes each
-# container its own host key, so none from the install or the base are kept.
+# Featherless Cloud mounts its instance init, which installs and serves SSH and
+# brings tmux and the login banner. The image adds the tools people expect at
+# the prompt.
 RUN case "${BASE_IMAGE}" in *mi300x*) echo "Refusing an MI300X-specific base for an MI325X image: ${BASE_IMAGE}" >&2; exit 1;; esac \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
          bash-completion btop ca-certificates curl dnsutils git htop iproute2 \
-         iputils-ping jq less lsof nano net-tools numactl nvtop openssh-server \
+         iputils-ping jq less lsof nano net-tools numactl nvtop \
          pciutils procps python3 python3-pip python3-venv rsync strace tini \
     && if ! command -v uv >/dev/null 2>&1; then \
          curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh; \
        fi \
-    && rm -f /etc/ssh/ssh_host_* \
     && rm -rf /var/lib/apt/lists/* \
     && printf '%s\n' 'export VIRTUAL_ENV=/opt/venv' 'export PATH=/opt/venv/bin:$PATH' \
          > /etc/profile.d/00-featherless-rocm.sh \
     && chmod 0644 /etc/profile.d/00-featherless-rocm.sh \
-    && mkdir -p /workspace /root/.ssh \
-    && chmod 0700 /root/.ssh
+    && mkdir -p /workspace
 
 WORKDIR /workspace
-EXPOSE 22
 # An instance's start command replaces CMD. tini passes the stop signal on,
 # which a bare PID 1 would ignore.
 ENTRYPOINT ["/usr/bin/tini", "--"]
