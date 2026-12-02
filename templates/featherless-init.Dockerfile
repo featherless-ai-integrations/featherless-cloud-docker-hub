@@ -24,6 +24,37 @@ RUN tar -xzf /src/tmux-${TMUX_VERSION}.tar.gz -C /src \
          mkdir -p "/out/terminfo/${entry%/*}" && cp "/etc/terminfo/$entry" "/out/terminfo/$entry"; \
        done
 
+# The Featherless CLI: the static binary npm publishes for Linux, pinned by
+# version and checksum. The platform's featherless-cli tool installs it.
+FROM ${BASE_IMAGE} AS cli-amd64
+ADD --checksum=sha256:@@CLI_SHA256_AMD64@@ \
+    https://registry.npmjs.org/@featherlessai/gpu-cloud-cli-linux-x64/-/gpu-cloud-cli-linux-x64-@@CLI_VERSION@@.tgz /cli.tgz
+
+FROM ${BASE_IMAGE} AS cli-arm64
+ADD --checksum=sha256:@@CLI_SHA256_ARM64@@ \
+    https://registry.npmjs.org/@featherlessai/gpu-cloud-cli-linux-arm64/-/gpu-cloud-cli-linux-arm64-@@CLI_VERSION@@.tgz /cli.tgz
+
+FROM cli-${TARGETARCH} AS cli
+RUN apk add --no-cache file \
+    && tar -xzf /cli.tgz -C / \
+    && file /package/bin/featherless-cloud | grep -q 'statically linked'
+
+# uv, for featherless-pip-install: astral's static musl build, pinned by version
+# and checksum.
+FROM ${BASE_IMAGE} AS uv-amd64
+ADD --checksum=sha256:@@UV_SHA256_AMD64@@ \
+    https://github.com/astral-sh/uv/releases/download/@@UV_VERSION@@/uv-x86_64-unknown-linux-musl.tar.gz /uv.tar.gz
+
+FROM ${BASE_IMAGE} AS uv-arm64
+ADD --checksum=sha256:@@UV_SHA256_ARM64@@ \
+    https://github.com/astral-sh/uv/releases/download/@@UV_VERSION@@/uv-aarch64-unknown-linux-musl.tar.gz /uv.tar.gz
+
+FROM uv-${TARGETARCH} AS uv
+RUN apk add --no-cache file \
+    && mkdir /out \
+    && tar -xzf /uv.tar.gz -C /out --strip-components=1 \
+    && file /out/uv | grep -Eq 'static(ally|-pie) linked'
+
 # Instances mount this image read-only at /run/featherless/init. Nothing in it
 # may depend on the libraries of the image it is mounted into.
 FROM scratch
@@ -37,6 +68,12 @@ COPY --from=tini /bin/busybox.static /sh
 COPY --from=tmux /src/tmux-@@TMUX_VERSION@@/tmux /bin/tmux
 # Terminal definitions for images that ship none, read through TERMINFO_DIRS.
 COPY --from=tmux /out/terminfo /terminfo
-COPY --chmod=0755 featherless-init/featherless-init featherless-init/services /
+# Only the source the featherless-cli tool installs from; never on PATH.
+COPY --from=cli /package/bin/featherless-cloud /cli/featherless-cloud
+# Only for featherless-pip-install; never on PATH.
+COPY --from=uv /out/uv /uv/uv
+COPY --chmod=0755 featherless-init/featherless-init featherless-init/services featherless-init/tools /
+# On PATH only for the tools' install and run commands.
+COPY --chmod=0755 featherless-init/tools-bin/ /tools-bin/
 COPY --chmod=0644 featherless-init/profile.d/ /profile.d/
 COPY --chmod=0644 scripts/featherless-login-banner /banner

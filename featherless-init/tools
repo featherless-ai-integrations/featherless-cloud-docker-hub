@@ -1,0 +1,83 @@
+#!/bin/sh
+# Runs under the same `tini -s` as services. Installs each tool the instance
+# picked from the commands the platform mounts in FEATHERLESS_TOOLS_DIR,
+# <id>.install and, for a tool that serves something, <id>.run, then keeps each
+# run command going. Tools install side by side, so one that fails or hangs
+# holds back no other; each logs to tools/<id>.log in the state directory.
+dir=$FEATHERLESS_TOOLS_DIR
+logs=/run/featherless/state/tools
+
+# Tool commands find the init's helpers, such as featherless-pip-install.
+PATH=/run/featherless/init/tools-bin:$PATH
+export PATH
+
+log() {
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
+}
+
+# A stuck download must not hold an install forever.
+run() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 900 "$@"
+  else
+    "$@"
+  fi
+}
+
+install_tool() {
+  attempt=0
+
+  while [ "$attempt" -lt 5 ]; do
+    attempt=$((attempt + 1))
+    log "Installing (attempt $attempt)"
+    started=$(date +%s)
+    run sh "$dir/$1.install"
+    status=$?
+
+    if [ "$status" -eq 0 ]; then
+      log "Installed in $(($(date +%s) - started)) s"
+      return 0
+    fi
+
+    if [ "$attempt" -lt 5 ]; then
+      log "Install failed with status $status; retrying in $((attempt * 15)) s"
+      sleep $((attempt * 15))
+    fi
+  done
+
+  log "Install failed with status $status; gave up after $attempt attempts"
+  return 1
+}
+
+supervise() {
+  while :; do
+    log "Starting"
+    sh "$dir/$1.run"
+    log "Exited with status $?; restarting in 5 s"
+    sleep 5
+  done
+}
+
+tool() {
+  if ! install_tool "$1"; then
+    return
+  fi
+
+  if [ -f "$dir/$1.run" ]; then
+    supervise "$1"
+  fi
+}
+
+mkdir -p "$logs"
+
+for install in "$dir"/*.install; do
+  if [ ! -f "$install" ]; then
+    continue
+  fi
+
+  id=${install##*/}
+  id=${id%.install}
+  tool "$id" </dev/null >>"$logs/$id.log" 2>&1 &
+done
+
+wait

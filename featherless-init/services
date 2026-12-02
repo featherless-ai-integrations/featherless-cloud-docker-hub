@@ -1,7 +1,7 @@
 #!/bin/sh
-# Runs under `tini -s`, which reaps whatever SSH sessions leave behind. Installs
-# sshd with the image's package manager when it is missing, then keeps it
-# running on port 22 with its own configuration.
+# Runs under `tini -s`, which reaps whatever SSH sessions and tools leave behind.
+# Starts the instance's tools, installs sshd with the image's package manager
+# when it is missing, then keeps it running on port 22 with its own configuration.
 state=/run/featherless/state
 port=22
 
@@ -10,6 +10,11 @@ port=22
 PATH=/run/featherless/init/bin:$PATH
 TERMINFO_DIRS=${TERMINFO_DIRS:+$TERMINFO_DIRS:}/etc/terminfo:/lib/terminfo:/usr/share/terminfo:/usr/lib/terminfo:/run/featherless/init/terminfo
 export PATH TERMINFO_DIRS
+
+# The tools the instance picked install beside sshd, without waiting for it.
+if [ -n "${FEATHERLESS_TOOLS_DIR:-}" ] && [ -d "$FEATHERLESS_TOOLS_DIR" ]; then
+  /run/featherless/init/tools &
+fi
 
 log() {
   printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"

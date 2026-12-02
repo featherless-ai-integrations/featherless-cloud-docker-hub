@@ -3,8 +3,9 @@
 A custom image starts with its own entrypoint and usually has no sshd and no tmux. Featherless
 Cloud mounts this image read-only into every custom-image and template instance and runs it in
 front of the instance's own command: it starts the SSH side in the background, then becomes that
-command, which keeps PID 1, its signals and its exit code. Nothing it starts writes to the
-container's output. SSH, tmux and the login banner then behave the same in every instance.
+command, which keeps PID 1, its signals and its exit code. Beside SSH it installs the tools the
+instance picked, such as JupyterLab. Nothing it starts writes to the container's output. SSH, tmux
+and the login banner then behave the same in every instance.
 
 A template whose file sets `bootstrapVersion: "2"` runs behind this init like any other image:
 its own command under `tini` (`sleep infinity` for PyTorch and Axolotl, a model server for vLLM
@@ -20,13 +21,18 @@ of their own; they ship the usual tools, and leave SSH, tmux and the banner to t
 | `/run/featherless/init/sh` | Static busybox, featherless-init's interpreter, so it starts in images without a shell |
 | `/run/featherless/init/bin/tmux` | Static tmux (`FEATHERLESS_INIT_TMUX_VERSION`), the only file in `bin/` |
 | `/run/featherless/init/terminfo` | Terminal definitions (`xterm-256color`, `tmux-256color`, `screen-256color` and a few basics) for images that ship none |
+| `/run/featherless/init/cli/featherless-cloud` | The Featherless CLI (`FEATHERLESS_INIT_CLI_VERSION`), the static binary npm publishes for Linux; only the source the platform's `featherless-cli` tool copies to `/usr/local/bin` |
+| `/run/featherless/init/uv/uv` | Static uv (`FEATHERLESS_INIT_UV_VERSION`), only for `featherless-pip-install` |
+| `/run/featherless/init/tools-bin` | Helpers on `PATH` only for tool commands: `featherless-pip-install` |
+| `FEATHERLESS_TOOLS_DIR` | Where the platform mounts the instance's tools, `/run/featherless/tools`: `<id>.install` and, for a tool that serves something, `<id>.run` |
+| `FEATHERLESS_CLOUD_API_KEY_FILE`, `FEATHERLESS_CLOUD_API_URL` | The key the CLI signs in with and the API it talks to |
 | `/run/featherless/init/banner` | The login banner, `scripts/featherless-login-banner` |
-| `/run/featherless/state` | Written at runtime: `init.log`, the generated `sshd_config`, the host key, the sshd PID file |
+| `/run/featherless/state` | Written at runtime: `init.log`, the generated `sshd_config`, the host key, the sshd PID file, `tools/<id>.log` |
 | `/etc/profile.d/00-featherless.sh` | Linked to `profile.d/featherless.sh` at start (image volumes mount only directories), named to run before the image's own profile scripts |
 | `FEATHERLESS_AUTHORIZED_KEYS_PATH` | The platform-managed keys file sshd reads on every login |
 
 An image without `/bin/sh`, or one that runs as a non-root user, runs only its command, exactly as
-without featherless-init: there is nothing for SSH to log in to, or no way to set it up. With no
+without featherless-init, and gets no tools: there is nothing for SSH to log in to, or no way to set it up. With no
 command, `tini` becomes PID 1 and keeps the container up.
 
 ## What runs
@@ -35,7 +41,9 @@ command, `tini` becomes PID 1 and keeps the container up.
 PID 1  <instance command>
 └─ tini -s                      adopts and reaps whatever SSH sessions leave behind
    └─ services
-      └─ sshd -D -p 22          restarted 5 s after it exits
+      ├─ sshd -D -p 22          restarted 5 s after it exits
+      └─ tools                  while FEATHERLESS_TOOLS_DIR is set
+         └─ <id>.run            each tool's, restarted 5 s after it exits
 ```
 
 tmux is bundled, so it works from the container's first second in any image with `/bin/sh`, as any
@@ -75,6 +83,23 @@ plain shell; template images skip their own copy. A terminal the image has no te
 such as Ghostty's `xterm-ghostty`, attaches as `xterm-256color`. With the setting off, without
 tmux, or if tmux cannot start, the login stays a plain shell.
 
+## Tools
+
+The platform decides what a tool is: its definitions, and the commands they install and run with,
+live in the API. `tools` runs every `<id>.install` in `FEATHERLESS_TOOLS_DIR` side by side, as root,
+with `/run/featherless/init/tools-bin` first on `PATH`. A failed install is retried four more
+times, 15, 30, 45 and 60 s apart, each attempt limited to 15 minutes; a tool that never installs
+holds back no other. Once installed, its `<id>.run`, if any, is kept going. The container disk is
+new at every start, so tools install again each time. Each tool logs to `tools/<id>.log` in the
+state directory.
+
+`featherless-pip-install <package...>` installs Python packages with the bundled uv:
+- into the virtual or conda environment the image's `python3` runs in, or into its system packages
+  when the distribution does not manage them (PEP 668);
+- otherwise into `/opt/featherless/python`, a virtual environment that still sees the image's
+  system packages, with the named packages' commands linked into `/usr/local/bin`;
+- with a uv-managed Python 3.12 there when the image has no `python3`, or one older than 3.10.
+
 ## Build and release
 
 `docker-image/featherless-init/Dockerfile` is rendered from `templates/featherless-init.Dockerfile`.
@@ -100,6 +125,12 @@ and checks:
 - SSH login and environment;
 - the `default` tmux session runs the bundled tmux, and a plain shell with the setting off;
 - the bundled tmux without a package manager and as a non-root user;
+- the `featherless-cli` and `jupyterlab` tools with the platform's commands: `featherless-cloud` for
+  the instance command, in SSH sessions and tmux panes, an upgrade replaces it and an image's own copy
+  is kept; JupyterLab serves on 8888, refuses a request without its token, starts a kernel and comes
+  back after it is killed; nothing is installed without tools or as a non-root user;
+- the tool runner: one tool installs while another's install keeps failing, a failed install is
+  retried, a run command restarts, and tools write nothing to the container's output;
 - `PATH` in login shells;
 - scp;
 - sshd restarts;
