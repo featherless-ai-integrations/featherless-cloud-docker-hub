@@ -21,8 +21,6 @@ jobs:
       matrix: ${{ steps.matrix.outputs.value }}
     steps:
       - uses: actions/checkout@v7
-      - name: Verify generated Dockerfiles
-        run: scripts/render-dockerfiles --check
       - name: Read pinned release matrix
         id: matrix
         run: echo "value=$(scripts/release-matrix)" >> "$GITHUB_OUTPUT"
@@ -107,7 +105,7 @@ jobs:
           elif [[ "$CACHE_FOUND" == true ]]; then
             cache_args+=(--cache-from "$BUILT_IMAGE")
           fi
-          build_args=()
+          build_args=(--build-arg 'BASE_IMAGE=${{ matrix.source }}')
           if [[ '${{ matrix.target }}' == axolotl ]]; then
             build_args+=(--build-arg MAX_JOBS=2)
           fi

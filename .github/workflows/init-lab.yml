@@ -5,18 +5,18 @@ on:
     paths:
       - featherless-init/**
       - scripts/featherless-login-banner
-      - templates/featherless-init.Dockerfile
-      - templates/rocm.Dockerfile
       - docker-image/featherless-init/**
+      - docker-image/rocm-pytorch/Dockerfile
+      - scripts/install-tools
       - .github/workflows/init-lab.yml
   push:
     branches: [main]
     paths:
       - featherless-init/**
       - scripts/featherless-login-banner
-      - templates/featherless-init.Dockerfile
-      - templates/rocm.Dockerfile
       - docker-image/featherless-init/**
+      - docker-image/rocm-pytorch/Dockerfile
+      - scripts/install-tools
       - .github/workflows/init-lab.yml
   workflow_dispatch:
 

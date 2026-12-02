@@ -13,7 +13,7 @@ bundle=featherless-init:lab-$arch
 images=("$@")
 [ ${#images[@]} -gt 0 ] || images=(ubuntu:24.04 debian:trixie-slim rockylinux/rockylinux:9 fedora:42 alpine:3.22 opensuse/leap:15.6 python:3.12-slim)
 
-docker build -q --platform "linux/$arch" -f "$root/docker-image/featherless-init/Dockerfile" -t "$bundle" "$root" >/dev/null || exit 1
+docker build -q --platform "linux/$arch" --build-arg "BASE_IMAGE=$(. "$root/versions.env" && echo "$FEATHERLESS_INIT_BASE")" -f "$root/docker-image/featherless-init/Dockerfile" -t "$bundle" "$root" >/dev/null || exit 1
 cli_version=$(docker run --rm --platform "linux/$arch" --entrypoint /cli/featherless-cloud "$bundle" --version)
 work=$(mktemp -d)
 trap 'rm -rf "$work"; docker rm -f fl-init-client >/dev/null 2>&1' EXIT

@@ -19,10 +19,10 @@ of their own; they ship the usual tools, and leave SSH, tmux and the banner to t
 | `/run/featherless/init` | This image, mounted read-only |
 | `/run/featherless/init/featherless-init -- <command...>` | The container command: the instance's command, or the image's ENTRYPOINT and CMD |
 | `/run/featherless/init/sh` | Static busybox, featherless-init's interpreter, so it starts in images without a shell |
-| `/run/featherless/init/bin/tmux` | Static tmux (`FEATHERLESS_INIT_TMUX_VERSION`), the only file in `bin/` |
+| `/run/featherless/init/bin/tmux` | Static tmux (`TMUX_VERSION` in `docker-image/featherless-init/Dockerfile`), the only file in `bin/` |
 | `/run/featherless/init/terminfo` | Terminal definitions (`xterm-256color`, `tmux-256color`, `screen-256color` and a few basics) for images that ship none |
-| `/run/featherless/init/cli/featherless-cloud` | The Featherless CLI (`FEATHERLESS_INIT_CLI_VERSION`), the static binary npm publishes for Linux; only the source the platform's `featherless-cli` tool copies to `/usr/local/bin` |
-| `/run/featherless/init/uv/uv` | Static uv (`FEATHERLESS_INIT_UV_VERSION`), only for `featherless-pip-install` |
+| `/run/featherless/init/cli/featherless-cloud` | The Featherless CLI (pinned in `docker-image/featherless-init/Dockerfile`), the static binary npm publishes for Linux; only the source the platform's `featherless-cli` tool copies to `/usr/local/bin` |
+| `/run/featherless/init/uv/uv` | Static uv (pinned in `docker-image/featherless-init/Dockerfile`), only for `featherless-pip-install` |
 | `/run/featherless/init/tools-bin` | Helpers on `PATH` only for tool commands: `featherless-pip-install` |
 | `FEATHERLESS_TOOLS_DIR` | Where the platform mounts the instance's tools, `/run/featherless/tools`: `<id>.install` and, for a tool that serves something, `<id>.run` |
 | `FEATHERLESS_CLOUD_API_KEY_FILE`, `FEATHERLESS_CLOUD_API_URL` | The key the CLI signs in with and the API it talks to |
@@ -102,13 +102,14 @@ state directory.
 
 ## Build and release
 
-`docker-image/featherless-init/Dockerfile` is rendered from `templates/featherless-init.Dockerfile`.
 The release workflow publishes `featherlesscloud/featherless-init:$FEATHERLESS_INIT_IMAGE_TAG` and
 `:sha-<commit>`. Bump `FEATHERLESS_INIT_IMAGE_TAG` in `versions.env` on every change: instances pin
 the tag, and nodes keep the image they already pulled for it.
 
 ```sh
-docker build --platform linux/amd64 -f docker-image/featherless-init/Dockerfile -t featherless-init:dev .
+source versions.env
+docker build --platform linux/amd64 --build-arg "BASE_IMAGE=$FEATHERLESS_INIT_BASE" \
+  -f docker-image/featherless-init/Dockerfile -t featherless-init:dev .
 ```
 
 ## Lab

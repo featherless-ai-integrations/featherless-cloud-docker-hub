@@ -7,7 +7,6 @@ environment:
   # GLM-5.x and other sparse-attention models run on ROCm only through AITER.
   - name: VLLM_ROCM_USE_AITER
     value: "1"
-bootstrapVersion: "2"
 versions:
   - version: "0.34.0"
     tag: vllm0.34.0-rocm10.0.0-ubuntu22.04-py3.12
