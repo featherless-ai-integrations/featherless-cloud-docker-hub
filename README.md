@@ -56,8 +56,9 @@ docker build --file docker-image/rocm-pytorch/Dockerfile \
   --tag localhost/rocm-pytorch:override .
 ```
 
-Images are `linux/amd64`. GitHub Actions builds all pull requests without
-publishing. Pushes to `main`, version tags, and manual dispatches publish each
+Images are `linux/amd64`. GitHub Actions builds every pull request; one from this
+repository also pushes each image as `pr-<number>` only, so it can run on an
+instance before it merges. Pushes to `main`, version tags, and manual dispatches publish each
 repository to Docker Hub with a complete stack-version tag and immutable
 `sha-<commit>` tag. No `latest`, `stable`, or partially versioned aliases are
 published. Each matrix entry runs on a separate GitHub-hosted Ubuntu runner, so
