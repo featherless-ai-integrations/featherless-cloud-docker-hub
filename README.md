@@ -282,9 +282,7 @@ On Featherless Cloud the mounted instance init serves SSH beside that command,
 and an instance's start command replaces it.
 
 The vLLM demo stays small so a customer's own server fits on GPU 0 beside it, at
-vLLM's default `--gpu-memory-utilization` of 0.92. vLLM opens its port with
-`SO_REUSEPORT`, so a second server on port 8000 would silently take half the
-demo's requests instead of failing; the login shell says so while the demo runs.
+vLLM's default `--gpu-memory-utilization` of 0.92.
 
 The vLLM image also has:
 

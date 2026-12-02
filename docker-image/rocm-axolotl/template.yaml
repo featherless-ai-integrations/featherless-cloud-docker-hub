@@ -1,6 +1,6 @@
 schemaVersion: 1
 name: Axolotl (ROCm)
-description: Axolotl training workspace for AMD MI325X with Liger, ROCm FlashAttention, LoRA/QLoRA, distributed training tools and SSH.
+description: AMD ROCm Axolotl on MI325X
 image: featherlesscloud/rocm-axolotl
 icon: icon.svg
 startupCommand: ""
