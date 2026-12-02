@@ -5,7 +5,6 @@ engine="${CONTAINER_ENGINE:-podman}"
 base_image="${SMOKE_BASE_IMAGE:-ubuntu:24.04}"
 image="${SMOKE_IMAGE:-localhost/featherless-mi325x-smoke:test}"
 dockerfile="${SMOKE_DOCKERFILE:-Dockerfile}"
-create_new_user="${SMOKE_CREATE_NEW_USER:-false}"
 
 command -v "$engine" >/dev/null 2>&1 || {
   printf 'ERROR: container engine not found: %s\n' "$engine" >&2
@@ -29,7 +28,6 @@ printf 'Building add-on smoke image for %s with %s\n' "$platform" "$engine"
 "$engine" build \
   --platform "$platform" \
   --build-arg "BASE_IMAGE=$base_image" \
-  --build-arg "CREATE_NEW_USER=$create_new_user" \
   --file "$dockerfile" \
   --tag "$image" \
   .
@@ -38,18 +36,15 @@ printf 'Checking installed components\n'
 "$engine" run --rm --platform "$platform" "$image" bash -lc '
   set -Eeuo pipefail
   uv --version
-  jupyter lab --version
   btop --version
   nvtop --version
-  /usr/sbin/sshd -t
+  rsync --version >/dev/null
+  test -x /usr/sbin/sshd
+  # The instance init makes each container its own host keys.
+  ! compgen -G "/etc/ssh/ssh_host_*" >/dev/null
   bash --login -c '\''case "$PATH" in /opt/venv/bin:*) ;; *) exit 1;; esac'\''
-  test -r /etc/profile.d/10-featherless-banner.sh
   test -z "$(bash --login -c true)"
-  if [[ "${CREATE_NEW_USER:-false}" == true ]]; then
-    test "$(id -u cloud)" = 1000
-  else
-    test "$(id -u)" = 0
-  fi
+  test "$(id -u)" = 0
   test -d /workspace
 '
 

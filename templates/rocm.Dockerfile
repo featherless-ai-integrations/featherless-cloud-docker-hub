@@ -3,10 +3,6 @@
 ARG BASE_IMAGE=@@BASE_IMAGE@@
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
-ARG CLOUD_USER=cloud
-ARG CLOUD_UID=1000
-ARG CLOUD_GID=1000
-ARG CREATE_NEW_USER=false
 
 LABEL org.opencontainers.image.source="https://github.com/featherless-ai/featherless-cloud-docker-hub" \
       org.opencontainers.image.description="@@DESCRIPTION@@" \
@@ -14,48 +10,36 @@ LABEL org.opencontainers.image.source="https://github.com/featherless-ai/feather
       com.featherless.gpu.model="AMD Instinct MI325X"
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    CLOUD_USER=${CLOUD_USER} \
-    CREATE_NEW_USER=${CREATE_NEW_USER} \
-    SSH_PORT=22 \
-    JUPYTER_PORT=8888 \
-    ENABLE_SSH=true \
-    ENABLE_JUPYTER=false \
-    REQUIRE_MI325X=true \
-    SSH_USERS_FILE= \
-    SSH_AUTHORIZED_KEYS_DIR= \
-    SSH_LOGIN_GROUP=featherless-ssh \
-    JUPYTER_ROOT_DIR=/workspace \
     VIRTUAL_ENV=/opt/venv \
     PATH=/opt/venv/bin:/usr/local/bin:${PATH}
 
-COPY scripts/featherless-init /usr/local/bin/featherless-init
-COPY scripts/featherless-login-banner /etc/profile.d/10-featherless-banner.sh
-RUN chmod 0755 /usr/local/bin/featherless-init \
-    && chmod 0644 /etc/profile.d/10-featherless-banner.sh \
-    && case "${BASE_IMAGE}" in *mi300x*) echo "Refusing an MI300X-specific base for an MI325X image: ${BASE_IMAGE}" >&2; exit 1;; esac \
-    && /usr/local/bin/featherless-init install \
+USER root
+# Featherless Cloud mounts its instance init, which serves SSH, tmux and the
+# login banner. The image adds sshd, so SSH is up without a package install at
+# boot, and the tools people expect at the prompt. Installing openssh-server
+# generates host keys, which every container would share; the init makes each
+# container its own.
+RUN case "${BASE_IMAGE}" in *mi300x*) echo "Refusing an MI300X-specific base for an MI325X image: ${BASE_IMAGE}" >&2; exit 1;; esac \
+    && had_host_keys=false \
+    && if ls /etc/ssh/ssh_host_*_key >/dev/null 2>&1; then had_host_keys=true; fi \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+         bash-completion btop ca-certificates curl dnsutils git htop iproute2 \
+         iputils-ping jq less lsof nano net-tools numactl nvtop openssh-server \
+         pciutils procps python3 python3-pip python3-venv rsync strace tini \
+    && if ! command -v uv >/dev/null 2>&1; then \
+         curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh; \
+       fi \
+    && if [ "$had_host_keys" = false ]; then rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub; fi \
+    && rm -rf /var/lib/apt/lists/* \
     && printf '%s\n' 'export VIRTUAL_ENV=/opt/venv' 'export PATH=/opt/venv/bin:$PATH' \
          > /etc/profile.d/00-featherless-rocm.sh \
     && chmod 0644 /etc/profile.d/00-featherless-rocm.sh \
-    && if [ "${CREATE_NEW_USER}" = true ]; then \
-         existing_group="$(getent group | awk -F: -v gid="${CLOUD_GID}" '$3 == gid { print $1; exit }')"; \
-         if [ -z "$existing_group" ]; then groupadd --gid "${CLOUD_GID}" "${CLOUD_USER}"; fi; \
-         if ! id "${CLOUD_USER}" >/dev/null 2>&1; then useradd --uid "${CLOUD_UID}" --gid "${CLOUD_GID}" --create-home --shell /bin/bash "${CLOUD_USER}"; fi; \
-         target_user="${CLOUD_USER}"; \
-       else \
-         target_user="$(id -un)"; \
-       fi \
-    && target_gid="$(id -g "$target_user")" \
-    && target_home="$(getent passwd "$target_user" | cut -d: -f6)" \
-    && mkdir -p /workspace "$target_home/.ssh" \
-    && chown -R "$target_user:$target_gid" /workspace "$target_home/.ssh" \
-    && chmod 0700 "$target_home/.ssh"
+    && mkdir -p /workspace /root/.ssh \
+    && chmod 0700 /root/.ssh
 
 WORKDIR /workspace
-EXPOSE 22 8888
-# SSH is set up as root, by Featherless Cloud's instance init or by
-# scripts/featherless-init when that is run as the command.
-USER root
+EXPOSE 22
 # An instance's start command replaces CMD. tini passes the stop signal on,
 # which a bare PID 1 would ignore.
 ENTRYPOINT ["/usr/bin/tini", "--"]

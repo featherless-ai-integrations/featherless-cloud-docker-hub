@@ -1,8 +1,11 @@
+# Runs an image the way a Featherless Cloud instance does: behind the mounted
+# instance init, which serves SSH on port 22 with the keys in AUTHORIZED_KEYS.
 services:
   gpu:
     image: ${IMAGE:-featherlesscloud/rocm-pytorch:rocm7.14-ubuntu24.04-py3.12-pytorch2.12.0}
-    entrypoint: ["/usr/bin/tini", "--", "/usr/local/bin/featherless-init"]
-    command: ["run"]
+    # Replacing the ENTRYPOINT drops the image's CMD, so the command is repeated here.
+    entrypoint: ["/run/featherless/init/featherless-init", "--", "/usr/bin/tini", "--"]
+    command: ["sleep", "infinity"]
     devices:
       - /dev/kfd
       - /dev/dri
@@ -16,18 +19,16 @@ services:
     shm_size: 8gb
     ports:
       - "${SSH_PORT:-2222}:22"
-      - "${JUPYTER_PORT:-8888}:8888"
     environment:
-      SSH_PUBLIC_KEY: ${SSH_PUBLIC_KEY:-}
-      SSH_PASSWORD: ${SSH_PASSWORD:-}
-      SSH_USERS_FILE: ${SSH_USERS_FILE:-}
-      SSH_AUTHORIZED_KEYS_DIR: ${SSH_AUTHORIZED_KEYS_DIR:-}
-      SSH_LOGIN_GROUP: ${SSH_LOGIN_GROUP:-featherless-ssh}
-      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-}
-      ENABLE_SSH: ${ENABLE_SSH:-true}
-      ENABLE_JUPYTER: ${ENABLE_JUPYTER:-false}
-      REQUIRE_MI325X: ${REQUIRE_MI325X:-true}
+      FEATHERLESS_AUTHORIZED_KEYS_PATH: /run/featherless/ssh/authorized_keys
     volumes:
+      - type: image
+        source: ${INIT_IMAGE:-featherlesscloud/featherless-init:1.1.0}
+        target: /run/featherless/init
+      - type: bind
+        source: ${AUTHORIZED_KEYS:-${HOME}/.ssh/id_ed25519.pub}
+        target: /run/featherless/ssh/authorized_keys
+        read_only: true
       - workspace:/workspace
     restart: unless-stopped
 
