@@ -202,7 +202,8 @@ for image in "${images[@]}"; do
   [ "$logs" = "instance-command pid=1" ] && check "instance command is PID 1, container output is only its own" ok \
     || check "container output" "$logs"
 
-  cli=$(docker exec "$host" sh -c 'command -v featherless-cloud; featherless-cloud --version')
+  # Resolved, since some distributions link /usr/local/sbin to bin and put it first on PATH.
+  cli=$(docker exec "$host" sh -c 'readlink -f "$(command -v featherless-cloud)"; featherless-cloud --version')
   [ "$cli" = "/usr/local/bin/featherless-cloud
 $cli_version" ] && check "the instance command finds featherless-cloud in /usr/local/bin" ok || check "CLI for the command" "$(echo "$cli" | tr '\n' ' ')"
   got=$(on "$host" 'featherless-cloud --version')
