@@ -8,7 +8,6 @@ on:
       - templates/featherless-init.Dockerfile
       - templates/rocm.Dockerfile
       - docker-image/featherless-init/**
-      - Dockerfile
       - .github/workflows/featherless-init.yml
   push:
     branches: [main]
@@ -18,7 +17,6 @@ on:
       - templates/featherless-init.Dockerfile
       - templates/rocm.Dockerfile
       - docker-image/featherless-init/**
-      - Dockerfile
       - .github/workflows/featherless-init.yml
   workflow_dispatch:
 
@@ -52,7 +50,7 @@ jobs:
           - registry.access.redhat.com/ubi9-minimal:latest
           - opensuse/leap:15.6
           - alpine:3.22
-          # A template image behind the init, built from the root Dockerfile on Ubuntu.
+          # The PyTorch template image behind the init, built on Ubuntu.
           - template
     steps:
       - uses: actions/checkout@v7

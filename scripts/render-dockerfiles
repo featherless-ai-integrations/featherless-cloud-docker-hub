@@ -39,10 +39,6 @@ render() {
 # Each image's CMD, which an instance's start command replaces.
 idle='["sleep", "infinity"]'
 
-render Dockerfile \
-  "$PYTORCH_BASE" \
-  'Featherless AI ROCm development image for AMD Instinct MI325X' \
-  "$idle"
 render docker-image/rocm-pytorch/Dockerfile \
   "$PYTORCH_BASE" \
   'Featherless AI ROCm PyTorch image for AMD Instinct MI325X' \

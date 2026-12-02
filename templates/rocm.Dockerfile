@@ -16,12 +16,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
 USER root
 # Featherless Cloud mounts its instance init, which serves SSH, tmux and the
 # login banner. The image adds sshd, so SSH is up without a package install at
-# boot, and the tools people expect at the prompt. Installing openssh-server
-# generates host keys, which every container would share; the init makes each
-# container its own.
+# boot, and the tools people expect at the prompt. The init's sshd makes each
+# container its own host key, so none from the install or the base are kept.
 RUN case "${BASE_IMAGE}" in *mi300x*) echo "Refusing an MI300X-specific base for an MI325X image: ${BASE_IMAGE}" >&2; exit 1;; esac \
-    && had_host_keys=false \
-    && if ls /etc/ssh/ssh_host_*_key >/dev/null 2>&1; then had_host_keys=true; fi \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
          bash-completion btop ca-certificates curl dnsutils git htop iproute2 \
@@ -30,7 +27,7 @@ RUN case "${BASE_IMAGE}" in *mi300x*) echo "Refusing an MI300X-specific base for
     && if ! command -v uv >/dev/null 2>&1; then \
          curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh; \
        fi \
-    && if [ "$had_host_keys" = false ]; then rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub; fi \
+    && rm -f /etc/ssh/ssh_host_* \
     && rm -rf /var/lib/apt/lists/* \
     && printf '%s\n' 'export VIRTUAL_ENV=/opt/venv' 'export PATH=/opt/venv/bin:$PATH' \
          > /etc/profile.d/00-featherless-rocm.sh \

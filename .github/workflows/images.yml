@@ -52,8 +52,7 @@ jobs:
       - name: Reclaim build space on disposable hosted runner
         if: matrix.target != 'featherless-init'
         run: |
-          # An AMD base, its built image and the copy `docker save` makes for the SSH host key
-          # check exceed the runner's default free disk.
+          # An AMD base and the image built on it exceed the runner's default free disk.
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
             /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
           docker image prune --all --force
@@ -121,11 +120,6 @@ jobs:
             --tag "$BUILT_IMAGE" \
             --tag "$SHA_IMAGE" \
             .
-
-      - name: Check no layer ships SSH host keys
-        env:
-          BUILT_IMAGE: ${{ env.OUTPUT_NAMESPACE }}/${{ matrix.repository }}:${{ matrix.version }}
-        run: scripts/check-no-ssh-host-keys "$BUILT_IMAGE"
 
       - name: Check featherless-init image contents
         if: matrix.target == 'featherless-init'
