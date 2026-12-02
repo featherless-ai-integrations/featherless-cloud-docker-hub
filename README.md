@@ -179,8 +179,7 @@ docker build --file docker-image/rocm-axolotl/Dockerfile \
 ```
 
 Choose DeepSpeed compiler parallelism for the builder's RAM; it does not limit training.
-Run the image through the same Compose configuration below, changing `IMAGE` to
-the complete `rocm-axolotl` tag. Inside the container:
+Launch it on Featherless Cloud from the Axolotl template. Inside the container:
 
 ```bash
 axolotl-doctor --gpu-check

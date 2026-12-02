@@ -66,7 +66,7 @@ bumping the schema version.
 ```yaml
 schemaVersion: 1
 name: PyTorch (ROCm)
-description: AMD ROCm PyTorch on MI325X with SSH and JupyterLab.
+description: AMD ROCm PyTorch on MI325X with SSH.
 image: featherlesscloud/rocm-pytorch
 startupCommand: ""
 environment: []
