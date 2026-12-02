@@ -37,7 +37,6 @@ jobs:
     env:
       OUTPUT_NAMESPACE: featherlesscloud
       SHOULD_PUSH: ${{ github.event_name != 'pull_request' }}
-      CREATE_NEW_USER: ${{ vars.CREATE_NEW_USER || 'false' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -50,10 +49,11 @@ jobs:
             -r docker-image/rocm-axolotl/flash-attn.lock
           rm -rf "$RUNNER_TEMP/axolotl-native-wheel-check"
 
-      - name: Reclaim Axolotl build space on disposable hosted runner
-        if: matrix.target == 'axolotl'
+      - name: Reclaim build space on disposable hosted runner
+        if: matrix.target != 'featherless-init'
         run: |
-          # The pinned AMD runtime already exceeds the runner's default free disk.
+          # An AMD base, its built image and the copy `docker save` makes for the SSH host key
+          # check exceed the runner's default free disk.
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
             /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
           docker image prune --all --force
@@ -113,7 +113,6 @@ jobs:
             --platform linux/amd64 \
             --pull \
             --build-arg BUILDKIT_INLINE_CACHE=1 \
-            --build-arg "CREATE_NEW_USER=$CREATE_NEW_USER" \
             "${cache_args[@]}" \
             "${build_args[@]}" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \

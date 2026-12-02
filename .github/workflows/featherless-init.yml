@@ -5,7 +5,6 @@ on:
     paths:
       - featherless-init/**
       - scripts/featherless-login-banner
-      - scripts/featherless-init
       - templates/featherless-init.Dockerfile
       - templates/rocm.Dockerfile
       - docker-image/featherless-init/**
@@ -16,7 +15,6 @@ on:
     paths:
       - featherless-init/**
       - scripts/featherless-login-banner
-      - scripts/featherless-init
       - templates/featherless-init.Dockerfile
       - templates/rocm.Dockerfile
       - docker-image/featherless-init/**
@@ -54,7 +52,7 @@ jobs:
           - registry.access.redhat.com/ubi9-minimal:latest
           - opensuse/leap:15.6
           - alpine:3.22
-          # A template image (scripts/featherless-init) behind the init, built on Ubuntu.
+          # A template image behind the init, built from the root Dockerfile on Ubuntu.
           - template
     steps:
       - uses: actions/checkout@v7

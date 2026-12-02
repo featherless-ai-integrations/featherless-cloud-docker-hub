@@ -52,7 +52,6 @@ template_lab() {
     --mount type=tmpfs,destination=/workspace,tmpfs-size=1073741824 \
     -e FEATHERLESS_STORAGE_JSON='[{"name":"Container disk","capacityGiB":20,"mountPath":"/"},{"name":"Network volume","capacityGiB":1,"mountPath":"/workspace"}]' \
     -e FEATHERLESS_AUTHORIZED_KEYS_PATH=/run/featherless/ssh/authorized_keys -e FEATHERLESS_SSH_TMUX_PATH=/run/featherless/ssh/tmux \
-    -e REQUIRE_MI325X=false \
     --entrypoint /run/featherless/init/featherless-init "$image" \
     -- /usr/bin/tini -- sleep infinity >/dev/null
 
@@ -88,13 +87,16 @@ template_lab() {
   server=$(on "$host" 'readlink /proc/$(tmux display-message -p -t default "#{pid}")/exe')
   [ "$server" = /run/featherless/init/bin/tmux ] && check "the bundled tmux runs the session, not the image's" ok || check "bundled tmux" "${server:-none}"
   banner=$(on "$host" 'tmux capture-pane -p -t default -S -100 | grep -c "GPU CLOUD"')
-  [ "$banner" = 1 ] && check "the banner shows once; the image's own copy stays quiet" ok || check "banner count" "${banner:-none}"
+  [ "$banner" = 1 ] && check "the banner shows once" ok || check "banner count" "${banner:-none}"
+  local missing
+  missing=$(on "$host" 'for tool in nvtop rsync btop htop uv git; do command -v $tool >/dev/null || printf "%s " $tool; done')
+  [ -z "$missing" ] && check "the image's tools are on the login PATH" ok || check "tools" "missing $missing"
 
   # SSH sessions drop variables whose values hold quotes, so this reads the
   # storage list the way an exec terminal does. The container disk sits on the
   # Docker host's disk, so its percentage is that disk's.
   docker exec "$host" sh -c 'head -c 268435456 /dev/zero > /workspace/blob'
-  storage=$(docker exec -t -e NO_COLOR=1 "$host" bash -ic '. /etc/profile.d/10-featherless-banner.sh' 2>/dev/null \
+  storage=$(docker exec -t -e NO_COLOR=1 "$host" bash -ic '. /run/featherless/init/banner' 2>/dev/null \
     | tr -d '\r' | grep -E '^(Container disk|Network volume) ' | tr -s ' ')
   printf '%s\n' "$storage" | grep -Eq '^Container disk 20 GiB [0-9]+% /$' \
     && printf '%s\n' "$storage" | grep -qx 'Network volume 1 GiB 25% /workspace' \

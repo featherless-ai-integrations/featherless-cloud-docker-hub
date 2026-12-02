@@ -6,12 +6,10 @@ front of the instance's own command: it starts the SSH side in the background, t
 command, which keeps PID 1, its signals and its exit code. Nothing it starts writes to the
 container's output. SSH, tmux and the login banner then behave the same in every instance.
 
-This is not `scripts/featherless-init`, the launcher the template images carry for use outside
-Featherless Cloud. A template whose file sets `bootstrapVersion: "2"` runs behind this init like
-any other image: its own command under `tini` (`sleep infinity` for PyTorch and Axolotl, a model
-server for vLLM and SGLang), or the instance's start command in its place. When the launcher is
-run as that command, it sees this init at `/run/featherless/init/featherless-init` and leaves SSH
-to it.
+A template whose file sets `bootstrapVersion: "2"` runs behind this init like any other image:
+its own command under `tini` (`sleep infinity` for PyTorch and Axolotl, a model server for vLLM
+and SGLang), or the instance's start command in its place. The template images carry no launcher
+of their own; they ship sshd and the usual tools, and leave SSH, tmux and the banner to this init.
 
 ## Contract
 
@@ -22,7 +20,7 @@ to it.
 | `/run/featherless/init/sh` | Static busybox, featherless-init's interpreter, so it starts in images without a shell |
 | `/run/featherless/init/bin/tmux` | Static tmux (`FEATHERLESS_INIT_TMUX_VERSION`), the only file in `bin/` |
 | `/run/featherless/init/terminfo` | Terminal definitions (`xterm-256color`, `tmux-256color`, `screen-256color` and a few basics) for images that ship none |
-| `/run/featherless/init/banner` | The login banner, `scripts/featherless-login-banner`, the same one template images bake in |
+| `/run/featherless/init/banner` | The login banner, `scripts/featherless-login-banner` |
 | `/run/featherless/state` | Written at runtime: `init.log`, the generated `sshd_config`, the host key, the sshd PID file |
 | `/etc/profile.d/00-featherless.sh` | Linked to `profile.d/featherless.sh` at start (image volumes mount only directories), named to run before the image's own profile scripts |
 | `FEATHERLESS_AUTHORIZED_KEYS_PATH` | The platform-managed keys file sshd reads on every login |
