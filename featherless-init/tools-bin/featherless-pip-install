@@ -1,0 +1,79 @@
+#!/bin/sh
+# featherless-pip-install <package...>
+#
+# Installs Python packages where the image's python3 finds them: into the
+# virtual or conda environment it runs in, or into its system packages unless
+# the distribution manages those (PEP 668). Otherwise, and in an image without
+# Python, into /opt/featherless/python, a virtual environment that still sees
+# the image's system packages, with the named packages' commands linked into
+# /usr/local/bin. uv fetches a Python when the image has none, or only one past
+# its end of life (older than 3.10).
+set -e
+
+uv=/run/featherless/init/uv/uv
+venv=/opt/featherless/python
+python=$(command -v python3 || true)
+
+if [ -n "$python" ] && ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+  python=
+fi
+
+UV_NO_PROGRESS=1
+# The cache and the environment may sit on different file systems.
+UV_LINK_MODE=copy
+export UV_NO_PROGRESS UV_LINK_MODE
+
+# True when python3 is missing or is a distribution-managed system Python.
+needs_own_environment() {
+  if [ -z "$python" ]; then
+    return 0
+  fi
+
+  "$python" - <<'PYTHON'
+import os
+import sys
+import sysconfig
+
+managed = os.path.exists(os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED"))
+in_environment = sys.prefix != sys.base_prefix or os.path.isdir(os.path.join(sys.prefix, "conda-meta"))
+sys.exit(0 if managed and not in_environment else 1)
+PYTHON
+}
+
+if ! needs_own_environment; then
+  exec "$uv" pip install --python "$python" "$@"
+fi
+
+if [ -n "$python" ]; then
+  "$uv" venv --quiet --allow-existing --system-site-packages --python "$python" "$venv"
+else
+  # The minor version most packages publish wheels for.
+  "$uv" venv --quiet --allow-existing --python 3.12 "$venv"
+fi
+
+"$uv" pip install --python "$venv/bin/python" "$@"
+
+commands=$("$venv/bin/python" - "$@" <<'PYTHON'
+import re
+import sys
+from importlib.metadata import distribution
+
+for requirement in sys.argv[1:]:
+    if requirement.startswith("-"):
+        continue
+
+    name = re.split(r"[<>=!~\[;@ ]", requirement, maxsplit=1)[0]
+
+    for entry in distribution(name).entry_points:
+        if entry.group in ("console_scripts", "gui_scripts"):
+            print(entry.name)
+PYTHON
+)
+
+mkdir -p /usr/local/bin
+
+for name in $commands; do
+  if [ ! -e "/usr/local/bin/$name" ]; then
+    ln -s "$venv/bin/$name" "/usr/local/bin/$name"
+  fi
+done

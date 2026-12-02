@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Lint the scripts
-        run: shellcheck -s sh featherless-init/featherless-init featherless-init/services featherless-init/profile.d/featherless.sh
+        run: shellcheck -s sh featherless-init/featherless-init featherless-init/services featherless-init/tools featherless-init/tools-bin/* featherless-init/profile.d/featherless.sh
 
   lab:
     name: lab (${{ matrix.image }})

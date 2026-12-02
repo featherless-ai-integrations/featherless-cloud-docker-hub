@@ -251,8 +251,9 @@ GitHub Actions image build; the other native packages were not rebuilt in this r
 `featherless-init` (`featherlesscloud/featherless-init`) is mounted read-only into
 every custom-image and template instance and runs in front of the image's own
 command: it installs sshd when the image lacks it, serves SSH on port 22 with a
-bundled tmux, and puts interactive logins in the tmux session `default` when the
-instance's setting asks for it. It is
+bundled tmux, puts interactive logins in the tmux session `default` when the
+instance's setting asks for it, and installs the tools the instance picks, such as
+JupyterLab. It is
 built `FROM scratch` around static `tini`. The template images carry no launcher of
 their own: they rely on this init for SSH, tmux and the banner. See
 [featherless-init/README.md](featherless-init/README.md).

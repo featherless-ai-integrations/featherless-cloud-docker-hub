@@ -23,6 +23,9 @@ render() {
       -e "s|@@CLI_VERSION@@|${FEATHERLESS_INIT_CLI_VERSION}|g" \
       -e "s|@@CLI_SHA256_AMD64@@|${FEATHERLESS_INIT_CLI_SHA256_AMD64}|g" \
       -e "s|@@CLI_SHA256_ARM64@@|${FEATHERLESS_INIT_CLI_SHA256_ARM64}|g" \
+      -e "s|@@UV_VERSION@@|${FEATHERLESS_INIT_UV_VERSION}|g" \
+      -e "s|@@UV_SHA256_AMD64@@|${FEATHERLESS_INIT_UV_SHA256_AMD64}|g" \
+      -e "s|@@UV_SHA256_ARM64@@|${FEATHERLESS_INIT_UV_SHA256_ARM64}|g" \
       "${source_templates[@]}" > "$temporary"
 
   if $check; then

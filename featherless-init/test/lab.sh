@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs featherless-init from a Docker image mount in each base image, the way an
-# instance Pod mounts it, and checks the instance command and the SSH side.
+# instance Pod mounts it, and checks the instance command, the SSH side and the tools.
 #
 #   test/lab.sh [image...]        defaults to a matrix of common base images; "template" runs
 #                                 a template image behind the init
@@ -21,6 +21,29 @@ ssh-keygen -q -t ed25519 -N '' -C lab -f "$work/id_ed25519"
 mkdir "$work/keys" && cp "$work/id_ed25519.pub" "$work/keys/authorized_keys" && chmod 0755 "$work/keys" && chmod 0444 "$work/keys/authorized_keys"
 # The instance's autoTmux set to ssh-only; the platform's Secret holds the same file.
 touch "$work/keys/tmux" && chmod 0444 "$work/keys/tmux"
+# The tools' commands as the platform mounts them, copied from the API's tool
+# definitions (featherless-gpu-cloud, packages/api/src/lib/instanceTools.ts).
+mkdir "$work/tools"
+cat >"$work/tools/featherless-cli.install" <<'TOOL'
+command -v featherless-cloud >/dev/null 2>&1 && exit 0
+mkdir -p /usr/local/bin \
+  && cp /run/featherless/init/cli/featherless-cloud /usr/local/bin/featherless-cloud.new \
+  && mv -f /usr/local/bin/featherless-cloud.new /usr/local/bin/featherless-cloud
+TOOL
+echo 'featherless-pip-install jupyterlab' >"$work/tools/jupyterlab.install"
+cat >"$work/tools/jupyterlab.run" <<'TOOL'
+cd /workspace 2>/dev/null || cd
+exec jupyter-lab --ip=0.0.0.0 --port=8888 --ServerApp.port_retries=0 --no-browser --allow-root --ServerApp.trust_xheaders=True
+TOOL
+mkdir "$work/cli-only" && cp "$work/tools/featherless-cli.install" "$work/cli-only/"
+# A runner check: a tool whose install always fails must hold back no other.
+mkdir "$work/runner"
+printf 'echo broken >&2\nexit 3\n' >"$work/runner/a-broken.install"
+echo 'touch /tmp/b-installed' >"$work/runner/b-quick.install"
+printf 'echo $$ >> /tmp/b-runs\nexec sleep 1000\n' >"$work/runner/b-quick.run"
+chmod -R a+rX "$work/tools" "$work/cli-only" "$work/runner"
+tools="-v $work/tools:/run/featherless/tools:ro -e FEATHERLESS_TOOLS_DIR=/run/featherless/tools -e JUPYTER_TOKEN=lab-token"
+
 # A stand-in for the template images' login banner, with the same once-only guard.
 cat >"$work/banner.sh" <<'BANNER'
 [ "${FEATHERLESS_BANNER_SHOWN:-}" = 1 ] && return 0
@@ -32,12 +55,40 @@ BANNER
 docker network create fl-init-lab >/dev/null 2>&1
 docker rm -f fl-init-client >/dev/null 2>&1
 docker run -d --name fl-init-client --network fl-init-lab -v "$work:/lab:ro" alpine:3.22 sleep infinity >/dev/null
-docker exec fl-init-client sh -c 'apk add -q openssh-client >/dev/null && install -m 0600 /lab/id_ed25519 /root/id && head -c 1048576 /dev/urandom > /tmp/blob'
+docker exec fl-init-client sh -c 'apk add -q openssh-client curl >/dev/null && install -m 0600 /lab/id_ed25519 /root/id && head -c 1048576 /dev/urandom > /tmp/blob'
 opts="-i /root/id -p 22 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes"
 on() { local host=$1; shift; docker exec fl-init-client ssh $opts "root@$host" "$@"; }
 tty_session() { docker exec -e TERM="${3:-xterm-256color}" fl-init-client sh -c "{ sleep 4; printf '%s' \"\$0\"; sleep 2; } | timeout 20 ssh -tt $opts root@$1 2>&1 | tr -d '\r'" "$2"; }
 failed=0
 check() { if [ "$2" = ok ]; then printf '  ok    %s\n' "$1"; else printf '  FAIL  %s: %s\n' "$1" "$2"; failed=1; fi; }
+# HTTP status of JupyterLab's API path $2 on host $1, with the lab token unless $3 is "none".
+jupyter() {
+  local auth=(-H "Authorization: token lab-token")
+  [ "${3:-}" = none ] && auth=()
+  docker exec fl-init-client curl -s -o /dev/null -w '%{http_code}' "${auth[@]}" ${4:+-X "$4"} "http://$1:8888$2"
+}
+# Waits for JupyterLab, then checks its token, a kernel and its restart.
+jupyter_lab() {
+  local host=$1 started pid
+  started=$(date +%s)
+  until [ "$(jupyter "$host" /api/status)" = 200 ]; do
+    [ $(($(date +%s) - started)) -lt 300 ] || break
+    sleep 2
+  done
+  if [ "$(jupyter "$host" /api/status)" != 200 ]; then
+    check "JupyterLab serves" "not after 300 s; log: $(docker exec "$host" tail -3 /run/featherless/state/tools/jupyterlab.log | tr '\n' ' ')"
+    return
+  fi
+  check "JupyterLab serves on 8888 after $(($(date +%s) - started)) s, from $(docker exec "$host" sh -c 'readlink -f "$(command -v jupyter-lab)"')" ok
+  [ "$(jupyter "$host" /api/kernels none)" = 403 ] && check "JupyterLab refuses a request without the token" ok \
+    || check "JupyterLab without token" "$(jupyter "$host" /api/kernels none)"
+  [ "$(jupyter "$host" /api/kernels '' POST)" = 201 ] && check "a kernel starts with the token" ok \
+    || check "kernel" "$(jupyter "$host" /api/kernels '' POST)"
+  pid=$(docker exec "$host" sh -c 'for p in /proc/[0-9]*; do tr "\0" " " <$p/cmdline 2>/dev/null | grep -q "^[^ ]*python[^ ]* [^ ]*jupyter-lab " && echo ${p#/proc/}; done' | head -1)
+  docker exec "$host" kill "$pid"
+  sleep 12
+  [ "$(jupyter "$host" /api/status)" = 200 ] && check "JupyterLab comes back after it is killed" ok || check "JupyterLab restart" "down 12 s after kill"
+}
 
 # A template image behind the init, as a bootstrap 2 template instance runs: its ENTRYPOINT and
 # CMD, `tini -- sleep infinity`, after `featherless-init --`. Built on Ubuntu, since the ROCm bases are amd64 only and huge.
@@ -53,7 +104,7 @@ template_lab() {
     --mount type=tmpfs,destination=/workspace,tmpfs-size=1073741824 \
     -e FEATHERLESS_STORAGE_JSON='[{"name":"Container disk","capacityGiB":20,"mountPath":"/"},{"name":"Network volume","capacityGiB":1,"mountPath":"/workspace"}]' \
     -e FEATHERLESS_AUTHORIZED_KEYS_PATH=/run/featherless/ssh/authorized_keys -e FEATHERLESS_SSH_TMUX_PATH=/run/featherless/ssh/tmux \
-    --entrypoint /run/featherless/init/featherless-init "$image" \
+    $tools --entrypoint /run/featherless/init/featherless-init "$image" \
     -- /usr/bin/tini -- sleep infinity >/dev/null
 
   local started
@@ -104,6 +155,8 @@ template_lab() {
     && check "the banner shows each storage's size with the usage df reports" ok \
     || check "banner storage" "$(echo "$storage" | tr '\n' ';')"
 
+  jupyter_lab "$host"
+
   [ "$(docker inspect -f '{{.State.Running}}' "$host")" = true ] && check "the container stays up with nothing but SSH to serve" ok \
     || check "container" "exited $(docker inspect -f '{{.State.ExitCode}}' "$host"): $(docker logs "$host" 2>&1 | tail -2 | tr '\n' ' ')"
 
@@ -129,7 +182,7 @@ for image in "${images[@]}"; do
     --mount "type=image,source=$bundle,target=/run/featherless/init" \
     -v "$work/keys:/run/featherless/ssh:ro" -v "$work/banner.sh:/etc/profile.d/10-lab-banner.sh:ro" \
     -e FEATHERLESS_AUTHORIZED_KEYS_PATH=/run/featherless/ssh/authorized_keys -e FEATHERLESS_SSH_TMUX_PATH=/run/featherless/ssh/tmux \
-    -e FEATHERLESS_CLOUD_API_KEY_FILE=/run/featherless/cli/api-key -e LAB_IMAGE_VAR=from-container \
+    $tools -e LAB_IMAGE_VAR=from-container \
     --entrypoint /run/featherless/init/featherless-init "$image" \
     -- sh -c 'trap "echo got-term; exit 7" TERM; echo "instance-command pid=$$"; while :; do sleep 1; done' >/dev/null
 
@@ -154,6 +207,10 @@ for image in "${images[@]}"; do
 $cli_version" ] && check "the instance command finds featherless-cloud in /usr/local/bin" ok || check "CLI for the command" "$(echo "$cli" | tr '\n' ' ')"
   got=$(on "$host" 'featherless-cloud --version')
   [ "$got" = "$cli_version" ] && check "an SSH session runs featherless-cloud" ok || check "CLI over SSH" "${got:-none}"
+
+  jupyter_lab "$host"
+  logs=$(docker logs "$host" 2>&1)
+  [ "$logs" = "instance-command pid=1" ] && check "the tools write nothing to the container's output" ok || check "container output with tools" "$logs"
 
   container_path=$(docker exec "$host" sh -c 'echo $PATH')
   got=$(on "$host" 'echo "$(id -un) $LAB_IMAGE_VAR $PATH"')
@@ -223,24 +280,46 @@ $cli_version" ] && check "the instance command finds featherless-cloud in /usr/l
   docker rm -f "$host" >/dev/null
 done
 
-# Only an instance that turns the CLI on gets it. The installed CLI belongs to
+# Only an instance that picks the CLI gets it. The installed CLI belongs to
 # the person: an upgrade replaces it, and an image that brings its own keeps it.
 echo "== featherless-cloud ownership"
-cli_on="-e FEATHERLESS_CLOUD_API_KEY_FILE=/run/featherless/cli/api-key"
+cli_on="-v $work/cli-only:/run/featherless/tools:ro -e FEATHERLESS_TOOLS_DIR=/run/featherless/tools"
 got=$(docker run --rm --quiet --platform "linux/$arch" \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
-  --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'command -v featherless-cloud || echo none')
-[ "$got" = none ] && check "nothing is installed with the setting off" ok || check "CLI with the setting off" "$got"
+  --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'sleep 3; command -v featherless-cloud || echo none')
+[ "$got" = none ] && check "nothing is installed without tools" ok || check "CLI without tools" "$got"
 got=$(docker run --rm --quiet --platform "linux/$arch" $cli_on \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
   --entrypoint /run/featherless/init/featherless-init debian:trixie-slim \
-  -- sh -c 'printf "#!/bin/sh\necho upgraded\n" > /tmp/new && chmod +x /tmp/new && mv /tmp/new /usr/local/bin/featherless-cloud && featherless-cloud --version')
+  -- sh -c 'sleep 3; printf "#!/bin/sh\necho upgraded\n" > /tmp/new && chmod +x /tmp/new && mv /tmp/new /usr/local/bin/featherless-cloud && featherless-cloud --version')
 [ "$got" = upgraded ] && check "the installed CLI can be replaced in place" ok || check "CLI upgrade" "${got:-none}"
 got=$(docker run --rm --quiet --platform "linux/$arch" $cli_on \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
   --entrypoint /bin/sh debian:trixie-slim \
-  -c 'printf "#!/bin/sh\necho own\n" > /usr/bin/featherless-cloud && chmod +x /usr/bin/featherless-cloud && exec /run/featherless/init/featherless-init -- sh -c "featherless-cloud --version; ls /usr/local/bin"')
+  -c 'printf "#!/bin/sh\necho own\n" > /usr/bin/featherless-cloud && chmod +x /usr/bin/featherless-cloud && exec /run/featherless/init/featherless-init -- sh -c "sleep 3; featherless-cloud --version; ls /usr/local/bin"')
 [ "$got" = own ] && check "an image's own featherless-cloud is left alone" ok || check "own CLI" "$(echo "$got" | tr '\n' ' ')"
+
+# Tools install side by side: one whose install keeps failing holds back no
+# other, and a tool's run command comes back after it exits.
+echo "== tool runner"
+docker rm -f fl-init-runner >/dev/null 2>&1
+docker run -d --quiet --name fl-init-runner --platform "linux/$arch" \
+  -v "$work/runner:/run/featherless/tools:ro" -e FEATHERLESS_TOOLS_DIR=/run/featherless/tools \
+  --mount "type=image,source=$bundle,target=/run/featherless/init" \
+  --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sleep infinity >/dev/null
+sleep 4
+docker exec fl-init-runner test -f /tmp/b-installed && check "a tool installs while another's install keeps failing" ok || check "runner" "b-quick not installed"
+got=$(docker exec fl-init-runner cat /run/featherless/state/tools/a-broken.log)
+case $got in
+  *"Install failed with status 3; retrying in 15 s"*) check "a failed install is logged and retried" ok ;;
+  *) check "failed install log" "$(echo "$got" | tail -2 | tr '\n' ' ')" ;;
+esac
+docker exec fl-init-runner sh -c 'kill $(head -1 /tmp/b-runs)'
+sleep 7
+[ "$(docker exec fl-init-runner sh -c 'wc -l < /tmp/b-runs' | tr -d ' ')" = 2 ] \
+  && check "a run command restarts after it exits" ok || check "run restart" "$(docker exec fl-init-runner cat /tmp/b-runs | tr '\n' ' ')"
+[ -z "$(docker logs fl-init-runner 2>&1)" ] && check "the runner writes nothing to the container's output" ok || check "runner output" "$(docker logs fl-init-runner 2>&1 | tail -2)"
+docker rm -f fl-init-runner >/dev/null
 
 # An image without a package manager runs its command and gives up on SSH at once.
 echo "== busybox:1.37, no package manager"
@@ -274,9 +353,9 @@ got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
   --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'echo "$$"')
 [ "$got" = 1 ] && check "the command runs as PID 1 and the output is only its own" ok || check "non-root" "$(echo "$got" | tr '\n' ' ')"
-got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 -e FEATHERLESS_CLOUD_API_KEY_FILE=/run/featherless/cli/api-key \
+got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 $cli_on \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
-  --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'command -v featherless-cloud || echo none')
+  --entrypoint /run/featherless/init/featherless-init debian:trixie-slim -- sh -c 'sleep 3; command -v featherless-cloud || echo none')
 [ "$got" = none ] && check "nothing is installed as a non-root user" ok || check "non-root CLI" "$got"
 got=$(docker run --rm --quiet --platform "linux/$arch" --user 1000 \
   --mount "type=image,source=$bundle,target=/run/featherless/init" \
