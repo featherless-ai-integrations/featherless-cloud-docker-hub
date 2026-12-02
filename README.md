@@ -12,7 +12,7 @@ monitor` remains available for ROCm-native telemetry.
 | --- | --- | --- |
 | `pytorch` | `rocm/pytorch` | `rocm-pytorch` |
 | `sgl-dev` | `rocm/sgl-dev` | `rocm-sgl` |
-| `vllm` | `rocm/vllm` | `rocm-vllm` |
+| `vllm` | `vllm/vllm-openai-rocm` | `rocm-vllm` |
 | `axolotl` | `rocm/pytorch` + pinned Axolotl | `rocm-axolotl` |
 
 Each output has a dedicated Docker Hub Autobuild Dockerfile:
@@ -75,10 +75,11 @@ The current pinned version tags are derived from `versions.env`:
 | --- | --- |
 | `rocm-pytorch` | `rocm7.14-ubuntu24.04-py3.12-pytorch2.12.0` |
 | `rocm-sgl` | `sglang0.5.17-rocm7.2.0-mi30x-20260819` |
-| `rocm-vllm` | `rocm7.14.0-ubuntu24.04-py3.14-pytorch2.11.0-vllm0.23.0` |
+| `rocm-vllm` | `vllm0.23.0-rocm7.2.3-ubuntu22.04-py3.12` |
 | `rocm-axolotl` | `axolotl0.18.0-rocm7.14-ubuntu24.04-py3.12-pytorch2.12.0` |
 
-ROCm bases come from AMD's `rocm/*` Docker Hub namespace. The
+ROCm bases come from AMD's `rocm/*` Docker Hub namespace, except vLLM's, which is
+upstream vLLM's ROCm image. The
 resulting Featherless images are published to the separate `featherlesscloud/*`
 namespace.
 
@@ -291,12 +292,9 @@ The vLLM image also has:
   AITER, and vLLM 0.23 leaves it off. AITER also runs MoE layers, so vLLM's
   untuned Triton fused-MoE configs for MI325X no longer apply; on one MI325X,
   Qwen3-30B-A3B serves 18% more tokens per second with it.
-- Prebuilt AITER kernels for gfx942. AITER otherwise compiles each kernel on
-  first use, on the customer's billed GPUs: 16 minutes on 4 GPUs for GLM-5.3.
-  `scripts/prebuild-aiter` builds the modules listed in
-  `docker-image/rocm-vllm/aiter-modules.txt`. To find a model's modules, start it
-  on MI325X with `VLLM_ROCM_USE_AITER=1` and collect its
-  `[aiter] start build [module_…]` lines.
+- Prebuilt AITER kernels for gfx942, from its base: upstream vLLM's ROCm image
+  builds AITER with `PREBUILD_KERNELS=1`. AMD's `rocm/vllm` leaves them to compile
+  on first use, on the customer's billed GPUs: 16 minutes on 4 GPUs for GLM-5.3.
 
 Any other command also runs in place of the image's own:
 

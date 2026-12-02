@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Generated from templates/rocm.Dockerfile; run scripts/render-dockerfiles.
-ARG BASE_IMAGE=rocm/vllm:rocm7.14.0_cdna_ubuntu24.04_py3.14_pytorch_2.11.0_vllm_0.23.0@sha256:ac1be45dac88db3fd32c1aa45ecd043c0efad7a809c1bcb36960e369d9dbb8a6
+ARG BASE_IMAGE=vllm/vllm-openai-rocm:v0.23.0@sha256:3813e31cc3ab56f71ba83a72da77a84f3c75030e54c9c316951a99317b818ce4
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 
@@ -39,17 +39,9 @@ ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["vllm", "serve", "Qwen/Qwen3-4B", "--host", "0.0.0.0", "--port", "8000", "--gpu-memory-utilization", "0.05", "--max-model-len", "8192"]
 
 # vLLM-specific extension appended to the shared ROCm template by the renderer.
-ARG MAX_JOBS=4
 
-# AITER compiles a kernel the first time a model needs it, on the customer's billed GPUs
-# (16 minutes on 4 GPUs for GLM-5.3). Build the ones common models need here. The builder
-# has no GPU to ask, so GPU_ARCHS and CU_NUM name MI325X's (rocminfo: gfx942, 304 CUs).
-COPY docker-image/rocm-vllm/aiter-modules.txt /opt/featherless/vllm/aiter-modules.txt
-COPY scripts/prebuild-aiter /tmp/prebuild-aiter
-RUN GPU_ARCHS=gfx942 CU_NUM=304 MAX_JOBS="${MAX_JOBS}" python3 /tmp/prebuild-aiter /opt/featherless/vllm/aiter-modules.txt \
-    && rm /tmp/prebuild-aiter
-
-# GLM-5.x's sparse attention runs on ROCm only through AITER, which vLLM leaves off.
+# GLM-5.x's sparse attention runs on ROCm only through AITER, which vLLM leaves off. The
+# upstream base already ships AITER's kernels built for gfx942.
 ENV VLLM_ROCM_USE_AITER=1
 COPY docker-image/rocm-vllm/profile.sh /etc/profile.d/20-featherless-vllm.sh
 RUN chmod 0644 /etc/profile.d/20-featherless-vllm.sh

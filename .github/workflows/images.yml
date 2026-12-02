@@ -157,11 +157,10 @@ jobs:
           import importlib.util, os, pathlib
           assert os.environ["VLLM_ROCM_USE_AITER"] == "1"
           jit = pathlib.Path(importlib.util.find_spec("aiter").submodule_search_locations[0]) / "jit"
-          wanted = [line.split("#")[0].strip() for line in open("/opt/featherless/vllm/aiter-modules.txt")]
-          missing = [name for name in wanted if name and not (jit / f"{name}.so").exists()]
-          assert not missing, f"AITER modules not prebuilt: {missing}"
+          built = sorted(path.name for path in jit.glob("module_*.so"))
+          assert "module_aiter_core.so" in built, f"AITER kernels not prebuilt in {jit}"
           import vllm
-          print("vllm", vllm.__version__, "with", len([n for n in wanted if n]), "prebuilt AITER modules")
+          print("vllm", vllm.__version__, "with", len(built), "prebuilt AITER modules")
           '
 
       - name: Publish ${{ matrix.repository }}
