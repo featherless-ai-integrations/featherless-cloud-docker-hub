@@ -75,7 +75,7 @@ The current pinned version tags are derived from `versions.env`:
 | --- | --- |
 | `rocm-pytorch` | `rocm7.14-ubuntu24.04-py3.12-pytorch2.12.0` |
 | `rocm-sgl` | `sglang0.5.17-rocm7.2.0-mi30x-20260819` |
-| `rocm-vllm` | `vllm0.23.0-rocm7.2.3-ubuntu22.04-py3.12` |
+| `rocm-vllm` | `vllm0.34.0-rocm10.0.0-ubuntu22.04-py3.12` |
 | `rocm-axolotl` | `axolotl0.18.0-rocm7.14-ubuntu24.04-py3.12-pytorch2.12.0` |
 
 ROCm bases come from AMD's `rocm/*` Docker Hub namespace, except vLLM's, which is
@@ -287,12 +287,12 @@ vLLM's default `--gpu-memory-utilization` of 0.92.
 The vLLM image also has:
 
 - `VLLM_ROCM_USE_AITER=1`. GLM-5.x's sparse attention runs on ROCm only through
-  AITER, and vLLM 0.23 leaves it off. AITER also runs MoE layers, so vLLM's
+  AITER, and vLLM leaves it off. AITER also runs MoE layers, so vLLM's
   untuned Triton fused-MoE configs for MI325X no longer apply; on one MI325X,
   Qwen3-30B-A3B serves 18% more tokens per second with it.
-- Prebuilt AITER kernels for gfx942, from its base: upstream vLLM's ROCm image
-  builds AITER with `PREBUILD_KERNELS=1`. AMD's `rocm/vllm` leaves them to compile
-  on first use, on the customer's billed GPUs: 16 minutes on 4 GPUs for GLM-5.3.
+- Prebuilt AITER kernels, from its base: upstream vLLM's ROCm image ships AITER
+  with its kernels already built. AMD's `rocm/vllm` leaves them to compile on
+  first use, on the customer's billed GPUs: 16 minutes on 4 GPUs for GLM-5.3.
 
 Any other command also runs in place of the image's own:
 

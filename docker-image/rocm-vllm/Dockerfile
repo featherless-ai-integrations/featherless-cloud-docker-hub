@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Generated from templates/rocm.Dockerfile; run scripts/render-dockerfiles.
-ARG BASE_IMAGE=vllm/vllm-openai-rocm:v0.23.0@sha256:3813e31cc3ab56f71ba83a72da77a84f3c75030e54c9c316951a99317b818ce4
+ARG BASE_IMAGE=vllm/vllm-openai-rocm:v0.34.0@sha256:2a6642bc2e5a76f42145d816031dc518258902e22ebdf2b74f71ecf78a9f5574
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 
@@ -41,5 +41,5 @@ CMD ["vllm", "serve", "Qwen/Qwen3-4B", "--host", "0.0.0.0", "--port", "8000", "-
 # vLLM-specific extension appended to the shared ROCm template by the renderer.
 
 # GLM-5.x's sparse attention runs on ROCm only through AITER, which vLLM leaves off. The
-# upstream base already ships AITER's kernels built for gfx942.
+# upstream base ships AITER with its kernels already built.
 ENV VLLM_ROCM_USE_AITER=1
