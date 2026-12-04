@@ -36,7 +36,7 @@ WORKDIR /workspace
 # An instance's start command replaces CMD. tini passes the stop signal on,
 # which a bare PID 1 would ignore.
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["vllm", "serve", "Qwen/Qwen3-4B", "--host", "0.0.0.0", "--port", "8000", "--gpu-memory-utilization", "0.05", "--max-model-len", "8192"]
+CMD ["vllm", "serve", "Qwen/Qwen3-4B", "--host", "0.0.0.0", "--port", "8000", "--gpu-memory-utilization", "0.08", "--max-model-len", "8192"]
 
 # vLLM-specific extension appended to the shared ROCm template by the renderer.
 
