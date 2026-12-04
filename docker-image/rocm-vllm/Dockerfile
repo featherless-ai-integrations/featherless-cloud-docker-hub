@@ -22,5 +22,6 @@ ENTRYPOINT ["/usr/bin/tini", "--"]
 
 # GLM-5.x's sparse attention runs on ROCm only through AITER, which vLLM leaves off.
 ENV VLLM_ROCM_USE_AITER=1
-# The demo takes 5% of GPU 0, so a second server at vLLM's default 0.92 still fits.
-CMD ["vllm", "serve", "Qwen/Qwen3-4B", "--host", "0.0.0.0", "--port", "8000", "--gpu-memory-utilization", "0.05", "--max-model-len", "8192"]
+# The demo takes 8% of GPU 0, so a second server at vLLM's default 0.92 still fits; vLLM 0.34
+# counts CUDA graphs and warmup in it, so 5% no longer starts.
+CMD ["vllm", "serve", "Qwen/Qwen3-4B", "--host", "0.0.0.0", "--port", "8000", "--gpu-memory-utilization", "0.08", "--max-model-len", "8192"]
