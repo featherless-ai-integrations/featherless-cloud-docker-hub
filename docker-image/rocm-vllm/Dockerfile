@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Generated from templates/rocm.Dockerfile; run scripts/render-dockerfiles.
-ARG BASE_IMAGE=rocm/vllm:rocm7.14.0_cdna_ubuntu24.04_py3.14_pytorch_2.11.0_vllm_0.23.0@sha256:ac1be45dac88db3fd32c1aa45ecd043c0efad7a809c1bcb36960e369d9dbb8a6
+ARG BASE_IMAGE=vllm/vllm-openai-rocm:v0.34.0@sha256:2a6642bc2e5a76f42145d816031dc518258902e22ebdf2b74f71ecf78a9f5574
 FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 
@@ -36,4 +36,10 @@ WORKDIR /workspace
 # An instance's start command replaces CMD. tini passes the stop signal on,
 # which a bare PID 1 would ignore.
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["vllm", "serve", "Qwen/Qwen3-4B", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["vllm", "serve", "Qwen/Qwen3-4B", "--host", "0.0.0.0", "--port", "8000", "--gpu-memory-utilization", "0.05", "--max-model-len", "8192"]
+
+# vLLM-specific extension appended to the shared ROCm template by the renderer.
+
+# GLM-5.x's sparse attention runs on ROCm only through AITER, which vLLM leaves off. The
+# upstream base ships AITER with its kernels already built.
+ENV VLLM_ROCM_USE_AITER=1

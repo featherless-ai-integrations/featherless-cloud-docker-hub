@@ -37,6 +37,9 @@ jobs:
     env:
       OUTPUT_NAMESPACE: featherlesscloud
       SHOULD_PUSH: ${{ github.event_name != 'pull_request' }}
+      # A pull request from this repository also pushes its build as pr-<number>, so the image
+      # can run on an instance before it merges. Forks get no secrets and push nothing.
+      PREVIEW_PUSH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
       - uses: actions/checkout@v7
 
@@ -60,7 +63,7 @@ jobs:
           free -h
 
       - name: Require Docker Hub configuration for publishing
-        if: env.SHOULD_PUSH == 'true'
+        if: env.SHOULD_PUSH == 'true' || env.PREVIEW_PUSH == 'true'
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -69,7 +72,7 @@ jobs:
           test -n "$DOCKERHUB_TOKEN" || { echo 'Missing secret DOCKERHUB_TOKEN' >&2; exit 1; }
 
       - uses: docker/login-action@v4
-        if: env.SHOULD_PUSH == 'true'
+        if: env.SHOULD_PUSH == 'true' || env.PREVIEW_PUSH == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -143,6 +146,23 @@ jobs:
           docker run --rm --entrypoint /usr/local/bin/axolotl-workspace \
             "$BUILT_IMAGE" --help
 
+      - name: Check the vLLM image without a GPU
+        if: matrix.target == 'vllm'
+        env:
+          BUILT_IMAGE: ${{ env.OUTPUT_NAMESPACE }}/${{ matrix.repository }}:${{ matrix.version }}
+        run: |
+          docker inspect --format '{{json .Config.Cmd}}' "$BUILT_IMAGE" | tee /dev/stderr \
+            | grep -q -- '--gpu-memory-utilization'
+          docker run --rm "$BUILT_IMAGE" python3 -c '
+          import importlib.util, os, pathlib
+          assert os.environ["VLLM_ROCM_USE_AITER"] == "1"
+          jit = pathlib.Path(importlib.util.find_spec("aiter").submodule_search_locations[0]) / "jit"
+          built = sorted(path.name for path in jit.glob("module_*.so"))
+          assert "module_aiter_core.so" in built, f"AITER kernels not prebuilt in {jit}"
+          import vllm
+          print("vllm", vllm.__version__, "with", len(built), "prebuilt AITER modules")
+          '
+
       - name: Publish ${{ matrix.repository }}
         if: env.SHOULD_PUSH == 'true'
         env:
@@ -151,3 +171,12 @@ jobs:
         run: |
           docker push "$BUILT_IMAGE"
           docker push "$SHA_IMAGE"
+
+      - name: Publish ${{ matrix.repository }} pull request preview
+        if: env.PREVIEW_PUSH == 'true'
+        env:
+          BUILT_IMAGE: ${{ env.OUTPUT_NAMESPACE }}/${{ matrix.repository }}:${{ matrix.version }}
+          PREVIEW_IMAGE: ${{ env.OUTPUT_NAMESPACE }}/${{ matrix.repository }}:pr-${{ github.event.number }}
+        run: |
+          docker tag "$BUILT_IMAGE" "$PREVIEW_IMAGE"
+          docker push "$PREVIEW_IMAGE"

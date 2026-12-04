@@ -1,4 +1,4 @@
-name: featherless-init
+name: init-lab
 
 on:
   pull_request:
@@ -8,7 +8,7 @@ on:
       - templates/featherless-init.Dockerfile
       - templates/rocm.Dockerfile
       - docker-image/featherless-init/**
-      - .github/workflows/featherless-init.yml
+      - .github/workflows/init-lab.yml
   push:
     branches: [main]
     paths:
@@ -17,7 +17,7 @@ on:
       - templates/featherless-init.Dockerfile
       - templates/rocm.Dockerfile
       - docker-image/featherless-init/**
-      - .github/workflows/featherless-init.yml
+      - .github/workflows/init-lab.yml
   workflow_dispatch:
 
 permissions:

@@ -1,12 +1,15 @@
 schemaVersion: 1
 name: vLLM (ROCm)
-description: AMD ROCm vLLM on MI325X. Serves Qwen3-4B on port 8000 unless you set a start command.
+description: AMD ROCm vLLM on MI325X
 image: featherlesscloud/rocm-vllm
 startupCommand: ""
-environment: []
+environment:
+  # GLM-5.x and other sparse-attention models run on ROCm only through AITER.
+  - name: VLLM_ROCM_USE_AITER
+    value: "1"
 bootstrapVersion: "2"
 versions:
-  - version: "0.23.0"
-    tag: rocm7.14.0-ubuntu24.04-py3.14-pytorch2.11.0-vllm0.23.0
+  - version: "0.34.0"
+    tag: vllm0.34.0-rocm10.0.0-ubuntu22.04-py3.12
     metadata:
-      rocmVersion: "7.14.0"
+      rocmVersion: "10.0.0"
