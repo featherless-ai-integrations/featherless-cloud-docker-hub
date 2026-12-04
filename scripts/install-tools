@@ -11,12 +11,31 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
   bash-completion btop ca-certificates curl dnsutils git htop iproute2 \
-  iputils-ping jq less lsof nano net-tools numactl nvtop \
+  iputils-ping jq less libdrm2 libdrm-amdgpu1 lsof nano net-tools numactl \
   pciutils procps python3 python3-pip python3-venv rsync strace tini
 if ! command -v uv >/dev/null 2>&1; then
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 fi
 rm -rf /var/lib/apt/lists/*
+
+# nvtop from upstream, pinned: distributions' nvtop before 2.0 can't see AMD GPUs,
+# and Ubuntu 22.04 ships 1.2.2. It reads the GPUs through the system's libdrm.
+nvtop_version=3.4.0
+case "$(uname -m)" in
+  x86_64) nvtop_sha256=61a0c11d9b0f7e78193acc9991d00b0dcc5ae1facd58a984414ae0cfbcd5ae6d ;;
+  aarch64) nvtop_sha256=b24de1eb0f18c53461613a00c68561bec810de31604f56895cf02fa335a0f2df ;;
+  *) echo "No nvtop build for $(uname -m)" >&2; exit 1 ;;
+esac
+curl -fsSL -o /tmp/nvtop.AppImage \
+  "https://github.com/Syllo/nvtop/releases/download/${nvtop_version}/nvtop-${nvtop_version}-$(uname -m).AppImage"
+echo "${nvtop_sha256}  /tmp/nvtop.AppImage" | sha256sum -c -
+chmod 0755 /tmp/nvtop.AppImage
+(cd /opt && /tmp/nvtop.AppImage --appimage-extract >/dev/null && mv squashfs-root nvtop)
+rm /tmp/nvtop.AppImage
+# shellcheck disable=SC2016 # the wrapper expands "$@"
+printf '#!/bin/sh\nexec /opt/nvtop/AppRun "$@"\n' > /usr/local/bin/nvtop
+chmod 0755 /usr/local/bin/nvtop
+nvtop --version
 
 # shellcheck disable=SC2016 # login shells expand $PATH
 printf '%s\n' 'export VIRTUAL_ENV=/opt/venv' 'export PATH=/opt/venv/bin:$PATH' \
